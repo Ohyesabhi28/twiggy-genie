@@ -70,6 +70,9 @@ aside { border-left:1px solid var(--line); background:#fff; overflow-y:auto; pad
   border-radius:26px; overflow:hidden; border:1px solid var(--line);
 }
 .intro { background:#412350 url(/genie.svg) center bottom 8%/98% auto no-repeat; color:white; padding:clamp(32px,4vw,58px); min-height:610px; }
+@media (prefers-reduced-motion:no-preference) {
+  .intro { background-image:url("/genie.svg#welcome"); }
+}
 .intro .brand em,.intro h1 em { color:#ffda77; }
 .intro h1,.banner h2 { font-family:Georgia,serif; font-weight:normal; letter-spacing:-.042em; }
 h1,h2,h3 { line-height:1.08; letter-spacing:-.05em; margin:0; }

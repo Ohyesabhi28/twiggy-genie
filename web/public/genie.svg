@@ -1,14 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 240">
+  <style>
+    /* Only the welcome screen requests the #welcome fragment. */
+    #welcome:target .steam { animation: drift 3.2s ease-in-out infinite alternate; }
+    #welcome:target .spark { animation: twinkle 3.6s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
+    #welcome:target .eyes { animation: blink 5.6s ease-in-out infinite; transform-origin:250px 172px; }
+    #welcome:target .second { animation-delay:-1.6s; }
+    #welcome:target .third { animation-delay:-2.7s; }
+    #welcome:target .fourth { animation-delay:-.8s; }
+    @keyframes drift {
+      from { transform:translate(-3px,5px) skewX(3deg); opacity:.6; }
+      to { transform:translate(5px,-4px) skewX(-4deg); opacity:1; }
+    }
+    @keyframes twinkle { 50% { transform:scale(.55) rotate(25deg); opacity:.4; } }
+    @keyframes blink { 0%,64%,69%,100% { transform:scaleY(1); } 66% { transform:scaleY(.12); } }
+  </style>
   <defs>
     <path id="star" d="M0-20Q2-2 16 0Q2 2 0 20Q-2 2-16 0Q-2-2 0-20" fill="#ffda77"/>
     <clipPath id="soup"><ellipse cx="250" cy="111" rx="135" ry="35"/></clipPath>
   </defs>
+  <g id="welcome">
   <ellipse cx="250" cy="221" rx="117" ry="9" fill="#271632"/>
-  <use href="#star" x="69" y="100"/><use href="#star" x="420" y="156"/>
-  <use href="#star" transform="translate(316 36) scale(.7)"/>
-  <use href="#star" transform="translate(113 183) scale(.56)"/>
+  <g transform="translate(69 100)"><use class="spark" href="#star"/></g>
+  <g transform="translate(420 156)"><use class="spark second" href="#star"/></g>
+  <g transform="translate(316 36) scale(.7)"><use class="spark third" href="#star"/></g>
+  <g transform="translate(113 183) scale(.56)"><use class="spark fourth" href="#star"/></g>
   <g stroke-linecap="round" fill="none">
-    <path d="M199 68C223 49 171 45 203 22M242 59C269 38 220 34 249 10M279 63Q271 52 284 41" stroke="#ddaaff" stroke-width="7"/>
+    <g stroke="#ddaaff" stroke-width="7">
+      <path class="steam" d="M199 68C223 49 171 45 203 22"/>
+      <path class="steam second" d="M242 59C269 38 220 34 249 10"/>
+      <path class="steam third" d="M279 63Q271 52 284 41"/>
+    </g>
     <path d="M313 117L407 16M330 120L445 42" stroke="#ffb17f" stroke-width="10"/>
   </g>
   <rect x="196" y="194" width="108" height="26" rx="12" fill="#e79a37"/>
@@ -29,7 +50,9 @@
     <path d="M148 102l12 5m98 19 10-7m79-2 9-8m-149 22 8-5" stroke="#a3d875" stroke-width="7"/>
   </g>
   <g fill="none" stroke="#39203f" stroke-width="6" stroke-linecap="round">
-    <path d="M202 172q8-15 16 0m64 0q8-15 16 0m-60 3q12 19 24 0"/>
+    <path class="eyes" d="M202 172q8-15 16 0m64 0q8-15 16 0"/>
+    <path d="M238 175q12 19 24 0"/>
     <path stroke="#ef8955" stroke-width="9" d="M189 179h10m102 0h10"/>
+  </g>
   </g>
 </svg>
