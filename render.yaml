@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: twiggy-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SELF_MCP_URL
+        value: http://127.0.0.1:10000/mcp
+      - key: PORT
+        value: "10000"
+      - key: SIM_SCALE
+        value: "0.05"

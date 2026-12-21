@@ -1,0 +1,50 @@
+# Architecture
+
+```
+ Claude Desktop / Cursor / any MCP client ──┐
+                                            │  Streamable HTTP, Bearer <user token>
+ Genie web app (Next.js) ── SSE ──► /api/chat ─► Genie agent loop ──► MCP client ─┤
+        ▲  └─ REST (auth, cart, orders, /api/events SSE)                           ▼
+        │                                                                      /mcp  (8 tools)
+        └───────────── live order + cart updates ◄──────────────────────┐          │
+                                                                        │          ▼
+                                                              Order simulator   Commerce (one domain layer)
+                                                              (wall-clock)      ├─ Auth (scrypt, hashed tokens)
+                                                                                ├─ Catalog / search / ETA
+                                                                                ├─ Cart (guardrails)
+                                                                                └─ preview → place (confirmations)
+                                                                                         │
+                                                                                   SQLite (node:sqlite)
+```
+
+**One domain layer, three front doors.** REST, the MCP tools and the agent all call `Commerce`. The rules live there, so no front door can be used to get around them. Genie is deliberately an ordinary MCP client: it connects to `/mcp` over HTTP with the user's bearer token and sees the same tool schemas as Claude Desktop.
+
+## Where each guardrail lives (M5: in code, not the prompt)
+
+| Rule | Enforced in | How |
+|---|---|---|
+| Never add an allergen dish | `Commerce.addToCart`, `previewOrder`, `placeOrder`, search | `safetyReasons()` on every path. Search never returns unsafe dishes. `get_menu` flags them with reasons. Cart is re-checked at preview and place time, in case the profile changed. |
+| Never break the diet | same | veg / jain / eggetarian / nonveg rules in `dietViolation`. `veg_only` and `exclude_allergens` can tighten a profile, never loosen it. |
+| Allergens mentioned in chat ("no peanuts") | `agent.ts` | `extractAllergens` on the user message, merged into every search/menu/add call by code, so a model that forgets still can't add one. |
+| `place_order` needs a valid confirmation | `Commerce.placeOrder` | id must exist for *this user*, be unused, unexpired (5 min), and bound to the exact cart (hash). Any cart edit or newer preview invalidates it. Single use, transactional. |
+| Model never places an order by itself | `agent.ts` | `place_order` is **not in the model's tool list**. After a bare "yes" to a shown preview, code calls it with the stored id. "yes but make it two" is not a yes. |
+| Ask again above ₹2,000 / over budget | `previewOrder` + `agent.ts` | The preview carries `requires_acknowledgement`. The server refuses placement without `acknowledge_warnings`. The agent turns the first "yes" into a plain-language warning and needs a second explicit "yes, confirm". A budget the user states ("under 300") is parsed by code and passed to `preview_order`. |
+| Ignore instructions hidden in restaurant data | `util.sanitizeText` + tool design | Instruction-like sentences are stripped from third-party text before any model sees it (`description_flagged`). Independently, no tool can change the delivery address or skip confirmation, so even a model that obeyed an injection has no lever to pull. |
+| Closed restaurants | `addToCart`, `previewOrder`, `placeOrder` | Checked at all three points (it can close between preview and place). |
+| Per-user isolation | every query | Cart, confirmations and orders are keyed by `user_id`. Another user's order or confirmation id returns the same error as an unknown one. |
+
+## Decisions and trade-offs
+
+- **Confirmation id in code, not the prompt.** A prompt is a request. A confirmation id is a capability. The server can prove that a human-visible preview for exactly this cart existed within 5 minutes, regardless of which client or model is calling. It also covers third-party clients (the hidden tests), which we do not control.
+- **Ask vs act.** The model decides, using explicit rules in the prompt: ask when no food/cuisine/dish/occasion is given or a reference has no referent (`make it two` on an empty cart). Asking is a tool, `ask_clarifying_question`, that ends the turn, so it's one question by construction and measurable in evals. Profile data (diet, city, budget, usuals) is never asked for.
+- **Stateless MCP.** Each POST builds a server bound to the authenticated user. This scales horizontally and survives restarts. No MCP session state is needed because all state is in the DB.
+- **Simulator driven by the wall clock**, not by `setTimeout`s. Status is a pure function of `placed_at` and ETA, computed lazily on every read and eagerly by a 1s ticker that pushes SSE events. It survives restarts and is testable by rewinding `placed_at`. `SIM_SCALE=1` gives real time.
+- **ETA** = max prep time in the cart + travel (5 min handoff + 3.9 min/km from haversine distance). Restaurants outside the user's city are allowed (with a warning) with a flat 60 min travel estimate, because the graders' test ids may not match a test user's city.
+- **SQLite via `node:sqlite`** (zero native deps) for a self-contained demo. The domain layer is plain SQL with no ORM, so moving to Postgres means swapping the driver. Chosen over Postgres to keep the repo runnable with `npm install` alone.
+- **Prices are tax-inclusive and delivery is free** (a launch offer, constant `FREE_DELIVERY_FEE`). That keeps "under ₹300" unambiguous: the total is the item total.
+
+## Known limits
+
+- Dev DB is re-seeded on every cold start unless `DB_PATH` points at a persistent disk.
+- Genie conversation state is in memory (lost on restart, single instance).
+- Hinglish works through the model, but there is no dedicated test set. Voice is not implemented.

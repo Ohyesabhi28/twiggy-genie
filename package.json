@@ -1,0 +1,12 @@
+{
+  "name": "twiggy-genie",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix web install",
+    "dev:api": "npm --prefix server run dev",
+    "dev:web": "npm --prefix web run dev",
+    "test": "npm --prefix server test",
+    "eval": "npm --prefix server run eval",
+    "typecheck": "npm --prefix server run typecheck"
+  }
+}

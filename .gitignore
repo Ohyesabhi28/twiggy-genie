@@ -1,0 +1,12 @@
+node_modules
+.next
+next-env.d.ts
+.env
+*.db
+*.db-wal
+*.db-shm
+server/data/twiggy.db*
+evals/results.dry.json
+evals/RESULTS.dry.md
+server/evals/*.dry.*
+*.tsbuildinfo
