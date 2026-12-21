@@ -1,4 +1,4 @@
-# Twiggy Genie
+# ![Twiggy Genie — Order food in a chat](docs/banner.svg)
 
 Ask for *“a spicy vegetarian dinner under ₹300, delivered in 30 minutes.”* Genie searches menus, builds a cart, and shows the price and delivery estimate before you confirm. You can change the order in chat and follow its progress after checkout.
 

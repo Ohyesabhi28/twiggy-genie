@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 310" width="1200" height="310" role="img" aria-labelledby="title">
+  <title id="title">Twiggy Genie — Order food in a chat</title>
+  <style>
+    .steam { transform-origin:25px 30px; animation:curl 3s ease-in-out infinite }
+    .eyes { transform-origin:32px 40px; animation:blink 6s infinite }
+    .spark { transform-box:fill-box; transform-origin:center; animation:glow 3s ease-in-out infinite }
+    .late { animation-delay:-1.5s }
+    @keyframes curl { 50% { transform:rotate(-9deg) scaleY(1.12) } }
+    @keyframes blink { 0%,60%,64%,100% { transform:scaleY(1) } 62% { transform:scaleY(.08) } }
+    @keyframes glow { 50% { transform:scale(.55) rotate(35deg); opacity:.45 } }
+    @media (prefers-reduced-motion:reduce) { .steam,.eyes,.spark { animation:none } }
+  </style>
+  <rect width="1200" height="310" rx="32" fill="#412350"/>
+  <g transform="translate(188 59) scale(3)" fill="#412350">
+  <rect width="64" height="64" rx="18" fill="#ffda77"/>
+  <!-- A curl of steam forms the genie's tail. -->
+  <path class="steam" d="M21 30c-1-6 5-9 11-12 5-3 4-8 0-11 12 2 14 13 5 18-4 2-7 2-9 5z"/>
+  <path d="M16 11q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8Zm32 7q1 5 6 6-5 1-6 6-1-5-6-6 5-1 6-6Z"/>
+  <path d="M12 33h40a2 2 0 0 1 2 2c-1 8-7 14-15 16v1a2 2 0 0 1-2 2H27a2 2 0 0 1-2-2v-1c-8-2-14-8-15-16a2 2 0 0 1 2-2Z"/>
+  <g class="eyes" fill="#ffda77">
+    <circle cx="22" cy="40" r="2.2"/>
+    <circle cx="42" cy="40" r="2.2"/>
+  </g>
+  <path d="M28 41q4 6 8 0" fill="none" stroke="#ffda77" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <text x="426" y="162" font-family="Georgia,serif" font-size="105" letter-spacing="-4" fill="white">Twiggy <tspan font-style="italic" fill="#ffda77">Genie</tspan></text>
+  <text x="431" y="222" font-family="Arial,sans-serif" font-size="36" fill="#ecdaf7">Order food in a chat</text>
+  <g fill="#ffda77">
+    <path class="spark" d="M101 87q3 25 22 28-19 3-22 28-3-25-22-28 19-3 22-28"/>
+    <path class="spark late" d="M1073 155q4 33 30 37-26 4-30 37-4-33-30-37 26-4 30-37"/>
+  </g>
+  <g fill="#d6a9f4">
+    <path class="spark late" d="M132 193l5 12 10 4-10 4-5 12-5-12-10-4 10-4z"/>
+    <path class="spark" d="M1014 64l5 14 12 5-12 5-5 14-5-14-12-5 12-5z"/>
+  </g>
+</svg>

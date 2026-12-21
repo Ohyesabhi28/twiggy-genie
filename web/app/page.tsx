@@ -66,10 +66,7 @@ export default function Home() {
 
 function Brand() {
   return <strong className="brand">
-    <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-      <rect width="36" height="36" rx="11" fill="#67378d"/>
-      <path fill="white" d="M6 19h24a12 12 0 0 1-24 0M16 4q1 7 7 8-6 1-7 6-1-5-7-6 6-1 7-8M26 6l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>
-    </svg>
+    <img src="/twiggy.svg" width="40" height="40" alt="" />
     <span>Twiggy <em>Genie</em></span>
   </strong>
 }

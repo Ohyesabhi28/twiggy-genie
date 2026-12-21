@@ -72,9 +72,6 @@ aside { border-left:1px solid var(--line); background:#fff; overflow-y:auto; pad
 .intro { background:#412350 url(/genie.svg) center bottom 8%/98% auto no-repeat; color:white; padding:clamp(32px,4vw,58px); min-height:610px; }
 .intro .brand em,.intro h1 em { color:#ffda77; }
 .intro h1,.banner h2 { font-family:Georgia,serif; font-weight:normal; letter-spacing:-.042em; }
-.intro svg { background:#ffda77; border-radius:11px; }
-.intro rect { fill:#ffda77; }
-.intro path { fill:var(--brand); }
 h1,h2,h3 { line-height:1.08; letter-spacing:-.05em; margin:0; }
 h1 { font-size:clamp(40px,4.4vw,64px); margin:56px 0 18px; }
 .intro p { font-size:17px; max-width:34ch; margin:0; }
