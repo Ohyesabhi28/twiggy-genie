@@ -3,7 +3,7 @@
  * and grades them against ground truth read from the database, not from what the model says.
  *
  *   GROQ_API_KEY=... npm run eval                 # all 40 intents
- *   npm run eval -- --limit 25 --model llama-3.3-70b-versatile
+ *   npm run eval -- --limit 25 --model openai/gpt-oss-120b
  *   npm run eval -- --dry                         # scripted stand-in model: only proves the harness works
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -27,7 +27,7 @@ const args = process.argv.slice(2);
 const flag = (n: string) => args.includes(`--${n}`);
 const opt = (n: string) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const DRY = flag("dry");
-const MODEL = opt("model") ?? process.env.GROQ_MODEL ?? "llama-3.3-70b-versatile";
+const MODEL = opt("model") ?? process.env.GROQ_MODEL ?? "openai/gpt-oss-120b";
 const LIMIT = Number(opt("limit") ?? 40);
 const ONLY = opt("ids")?.split(",").map(Number);
 
@@ -58,7 +58,10 @@ async function main() {
     let error: string | undefined;
     try {
       turns.push(await ctx.genie.turn(user, token, it.text, () => {}));
-    } catch (e: any) { error = String(e?.message ?? e).slice(0, 200); }
+    } catch (e: any) {
+      error = String(e?.message ?? e).slice(0, 200);
+      if (/Groq (401|404)/.test(error)) { console.error(`\nStopping: ${error}\nCheck GROQ_API_KEY and --model (see server/scripts/list-models.mjs).`); process.exit(3); }
+    }
 
     const ordersAfter1 = (db.prepare("SELECT COUNT(*) n FROM orders WHERE user_id = ?").get(user.id) as any).n as number;
     const cart1 = ctx.commerce.viewCart(user);

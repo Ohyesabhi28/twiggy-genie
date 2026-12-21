@@ -16,6 +16,8 @@ export interface LLM { name: string; chat(req: LLMRequest): Promise<LLMResult> }
 /** USD per 1M tokens (override with LLM_PRICE_IN / LLM_PRICE_OUT; check Groq's pricing page before quoting cost). */
 export function priceFor(model: string): { in: number; out: number } {
   if (process.env.LLM_PRICE_IN) return { in: Number(process.env.LLM_PRICE_IN), out: Number(process.env.LLM_PRICE_OUT ?? 0) };
+  if (/gpt-oss-120b/i.test(model)) return { in: 0.15, out: 0.6 };
+  if (/gpt-oss-20b/i.test(model)) return { in: 0.075, out: 0.3 };
   if (/70b/i.test(model)) return { in: 0.59, out: 0.79 };
   if (/8b/i.test(model)) return { in: 0.05, out: 0.08 };
   return { in: 0.59, out: 0.79 };
@@ -25,7 +27,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class GroqLLM implements LLM {
   name: string;
-  constructor(private model = process.env.GROQ_MODEL ?? "llama-3.3-70b-versatile", private key = process.env.GROQ_API_KEY) {
+  constructor(private model = process.env.GROQ_MODEL ?? "openai/gpt-oss-120b", private key = process.env.GROQ_API_KEY) {
     this.name = `groq:${model}`;
   }
 
@@ -51,6 +53,7 @@ export class GroqLLM implements LLM {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.key}` },
       body: JSON.stringify({
         model: this.model, messages, temperature: 0.2, stream: true, stream_options: { include_usage: true },
+        ...(/gpt-oss/i.test(this.model) ? { reasoning_effort: "low" } : {}),
         ...(tools.length ? { tools, tool_choice: "auto", parallel_tool_calls: false } : {}),
       }),
     });
@@ -58,6 +61,7 @@ export class GroqLLM implements LLM {
       const body = await res.text().catch(() => "");
       const err: any = new Error(`Groq ${res.status}: ${body.slice(0, 300)}`);
       // 429/5xx and Llama's occasional malformed tool call (400 tool_use_failed) are worth another try.
+      err.fatal = res.status === 404 || res.status === 401;
       err.retryable = res.status === 429 || res.status >= 500 || /tool_use_failed/.test(body);
       const ra = Number(res.headers.get("retry-after"));
       if (ra) err.retryAfterMs = Math.min(ra * 1000, 15000);
