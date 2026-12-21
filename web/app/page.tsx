@@ -66,7 +66,10 @@ export default function Home() {
 
 function Brand() {
   return <strong className="brand">
-    <img src="/twiggy.svg" width="40" height="40" alt="" />
+    <picture style={{ display: "flex" }}>
+      <source media="(prefers-reduced-motion: no-preference)" srcSet="/twiggy-animated.svg" />
+      <img src="/twiggy.svg" width="40" height="40" alt="" />
+    </picture>
     <span>Twiggy <em>Genie</em></span>
   </strong>
 }
