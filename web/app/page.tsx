@@ -64,6 +64,16 @@ export default function Home() {
 
 /* ───────────────────────────── auth ───────────────────────────── */
 
+function Brand() {
+  return <strong className="brand">
+    <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+      <rect width="36" height="36" rx="11" fill="#67378d"/>
+      <path fill="white" d="M6 19h24a12 12 0 0 1-24 0M16 4q1 7 7 8-6 1-7 6-1-5-7-6 6-1 7-8M26 6l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>
+    </svg>
+    <span>Twiggy <em>Genie</em></span>
+  </strong>
+}
+
 function AuthScreen({ onAuth }: { onAuth: (t: string, u: User) => void }) {
   const [mode, setMode] = useState<"guest" | "login" | "signup">("guest");
   const [f, setF] = useState({ email: "", password: "", name: "", city: "Bengaluru", diet: "veg", allergens: [] as string[], budget: 500, address: "" });
@@ -92,18 +102,22 @@ function AuthScreen({ onAuth }: { onAuth: (t: string, u: User) => void }) {
           <option value="veg">Vegetarian</option><option value="eggetarian">Eggetarian</option><option value="jain">Jain</option><option value="nonveg">Non-veg</option></select></label>
         <label>Budget (₹)<input type="number" min={50} value={f.budget} onChange={(e) => set("budget", Number(e.target.value))} /></label>
       </div>
-      <div className="chips"><span className="muted">Allergens</span>{ALLERGENS.map((a) => (
-        <button type="button" key={a} className={`chip ${f.allergens.includes(a) ? "on" : ""}`} onClick={() => toggleAllergen(a)}>{a.replace("_", " ")}</button>))}</div>
+      <div className="chips"><strong>Allergens to avoid <small>(optional)</small></strong>{ALLERGENS.map((a) => (
+        <button type="button" key={a} aria-pressed={f.allergens.includes(a)} className={`chip ${f.allergens.includes(a) ? "on" : ""}`} onClick={() => toggleAllergen(a)}>{f.allergens.includes(a) && "✓ "}{a.replace("_", " ")}</button>))}</div>
     </>
   );
 
   return (
-    <main className="center">
-      <form className="card auth" onSubmit={submit}>
-        <h1>🧞 Twiggy Genie</h1>
-        <p className="muted">Order food by talking. Genie uses the same MCP tools any AI assistant can use.</p>
+    <main className="welcome">
+      <section className="intro">
+        <Brand />
+        <h1>Tell me what<br/>you’re <em>craving.</em></h1>
+        <p>I’ll find dishes that fit your diet and budget. You get the final say before I order.</p>
+      </section>
+      <form className="auth" onSubmit={submit}>
+        <h2>{mode === "guest" ? "Your food preferences" : mode === "login" ? "Welcome back" : "Create your account"}</h2>
         <div className="tabs">
-          {(["guest", "login", "signup"] as const).map((m) => <button type="button" key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{m === "guest" ? "Quick demo" : m === "login" ? "Log in" : "Sign up"}</button>)}
+          {(["guest", "login", "signup"] as const).map((m) => <button type="button" key={m} aria-pressed={mode === m} className={mode === m ? "on" : ""} onClick={() => { setMode(m); setErr(""); }}>{m === "guest" ? "Quick demo" : m === "login" ? "Log in" : "Sign up"}</button>)}
         </div>
         {mode !== "guest" && <>
           {mode === "signup" && <label>Name<input value={f.name} onChange={(e) => set("name", e.target.value)} required /></label>}
@@ -112,8 +126,9 @@ function AuthScreen({ onAuth }: { onAuth: (t: string, u: User) => void }) {
         </>}
         {mode !== "login" && profile}
         {mode === "signup" && <label>Delivery address<input value={f.address} placeholder={`Home, ${f.city}`} onChange={(e) => set("address", e.target.value)} /></label>}
-        {err && <p className="err">{err}</p>}
-        <button className="primary" disabled={busy}>{busy ? "…" : mode === "login" ? "Log in" : mode === "signup" ? "Create account" : "Start ordering"}</button>
+        {err && <p className="err" role="alert">{err}</p>}
+        <button className="primary" disabled={busy}>{busy ? "…" : mode === "login" ? "Log in" : mode === "signup" ? "Create account" : "Start ordering"} <span aria-hidden="true">→</span></button>
+        {mode === "guest" && <small>No account needed for the demo</small>}
       </form>
     </main>
   );
@@ -138,7 +153,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
     const prev = lastStatus.current[o.order_id];
     lastStatus.current[o.order_id] = o.status;
     if (announce && prev && prev !== o.status) {
-      const icon: Record<string, string> = { ACCEPTED: "✅", PREPARING: "👨‍🍳", OUT_FOR_DELIVERY: "🛵", DELIVERED: "🎉", CANCELLED: "✖️" };
+      const icon: Record<string, string> = { ACCEPTED: "✓", PREPARING: "👨‍🍳", OUT_FOR_DELIVERY: "🛵", DELIVERED: "🎉", CANCELLED: "✖️" };
       setMsgs((m) => [...m, { id: idRef.current++, role: "event", text: `${icon[o.status] ?? "•"} ${o.restaurant.name}: order ${STAGE_LABEL[o.status].toLowerCase()}${o.status === "OUT_FOR_DELIVERY" ? ` · ~${o.eta_remaining_minutes} min left` : ""}`, tools: [] }]);
     }
   }, []);
@@ -210,10 +225,10 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
   return (
     <div className="shell">
       <header>
-        <b>🧞 Twiggy Genie</b>
+        <Brand />
         <span className="muted profile">{user.name} · {user.city} · {user.diet} · {user.allergens.length ? `avoids ${user.allergens.join(", ")}` : "no allergens"} · budget {inr(user.budget)}</span>
         <span className="grow" />
-        <button className="ghost" onClick={reset}>New chat</button>
+        <button className="ghost" disabled={busy} onClick={reset}>+ New chat</button>
         <button className="ghost" onClick={logout}>Log out</button>
       </header>
 
@@ -221,9 +236,9 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
         <div className="scroll">
           {msgs.length === 0 && (
             <div className="empty">
-              <h2>What are we eating?</h2>
-              <p className="muted">Genie respects your diet and allergens in code, shows a preview, and only orders after you say yes.</p>
-              <div className="chips">{suggestions.map((s) => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}</div>
+              <div className="banner"><h2>What are we eating?</h2>
+              <p className="muted">Tell me what sounds good. I’ll show you the order before you confirm.</p></div>
+              <div className="chips">{suggestions.map((s) => <button key={s} className="chip" onClick={() => send(s)}>{s}<span aria-hidden="true">↗</span></button>)}</div>
             </div>
           )}
           {msgs.map((m) => <Bubble key={m.id} m={m} />)}
@@ -236,7 +251,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
           </div>
         )}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
-          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Tell Genie what you want…" disabled={busy} autoFocus />
+          <input value={input} onChange={(e) => setInput(e.target.value)} aria-label="Message Genie" placeholder="Tell Genie what you want…" disabled={busy} />
           <button className="primary" disabled={busy || !input.trim()}>{busy ? "…" : "Send"}</button>
         </form>
       </section>
@@ -244,7 +259,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
       <aside>
         <div className="panel">
           <h3>Your cart {cart?.restaurant && <span className="muted">· {cart.restaurant.name}</span>}</h3>
-          {!cart?.items?.length ? <p className="muted">Empty. Ask Genie for something tasty.</p> : (
+          {!cart?.items?.length ? <p className="muted">Ask Genie to add a dish and it’ll appear here.</p> : (
             <>
               {cart.items.map((i: any) => (
                 <div className="line" key={i.dish_id}><span>{i.quantity}× {i.name}</span><span>{inr(i.line_total)}</span></div>
@@ -256,7 +271,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
         </div>
         <div className="panel">
           <h3>Orders</h3>
-          {!orderList.length && <p className="muted">No orders yet.</p>}
+          {!orderList.length && <p className="muted">Track your orders here once you confirm.</p>}
           {orderList.map((o: any) => <OrderCard key={o.order_id} o={o} onCancel={() => cancel(o.order_id)} />)}
         </div>
       </aside>
@@ -286,7 +301,7 @@ function Bubble({ m }: { m: Msg }) {
       {m.text && <div className="bubble">{renderText(m.text)}{m.streaming && <span className="caret" />}</div>}
       {!m.text && m.streaming && <div className="bubble"><span className="dots"><i /><i /><i /></span></div>}
       {m.preview && <PreviewCard p={m.preview} />}
-      {m.order && <div className="ok">✅ Order placed · {m.order.order_id} · ETA {m.order.eta_minutes} min</div>}
+      {m.order && <div className="ok">✓ Order placed · {m.order.order_id} · ETA {m.order.eta_minutes} min</div>}
     </div>
   );
 }
@@ -313,7 +328,7 @@ function PreviewCard({ p }: { p: any }) {
       <div className="ph"><b>Order preview</b><span className="muted small">{p.restaurant.name}</span></div>
       {p.items.map((i: any) => <div className="line" key={i.dish_id}><span>{i.quantity}× {i.name}</span><span>{inr(i.line_total)}</span></div>)}
       <div className="line total"><span>Total</span><span>{inr(p.total)}</span></div>
-      <div className="muted small">🛵 ~{p.eta_minutes} min · to {p.deliver_to}</div>
+      <div className="muted small">~{p.eta_minutes} min · to {p.deliver_to}</div>
       {p.warnings?.filter((w: any) => w.code !== "OUT_OF_CITY").map((w: any) => <div className="warn" key={w.code}>⚠ {w.message}</div>)}
     </div>
   );
