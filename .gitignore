@@ -10,3 +10,5 @@ evals/results.dry.json
 evals/RESULTS.dry.md
 server/evals/*.dry.*
 *.tsbuildinfo
+server/evals/results.json
+server/evals/RESULTS.md
