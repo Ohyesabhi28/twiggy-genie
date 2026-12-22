@@ -299,7 +299,9 @@ function Bubble({ m }: { m: Msg }) {
     <div className={`msg ${m.role}`}>
       {m.tools.length > 0 && <div className="trace">{m.tools.map((t) => <ToolChip key={t.id} t={t} />)}</div>}
       {m.text && <div className="bubble">{renderText(m.text)}{m.streaming && <span className="caret" />}</div>}
-      {!m.text && m.streaming && <div className="bubble"><span className="dots"><i /><i /><i /></span></div>}
+      {m.streaming && !m.text && !m.preview && !m.order && (
+        <div className="thinking" role="status">Genie is thinking…</div>
+      )}
       {m.preview && <PreviewCard p={m.preview} />}
       {m.order && <div className="ok">✓ Order placed · {m.order.order_id} · ETA {m.order.eta_minutes} min</div>}
     </div>

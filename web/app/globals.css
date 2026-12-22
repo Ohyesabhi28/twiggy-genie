@@ -41,9 +41,15 @@ header { grid-column:1/3; display:flex; align-items:center; gap:12px; padding:0 
 .tool pre { margin:0; padding:8px 10px; background:#2c2035; color:#f2ede4; overflow:auto; max-height:220px; font-size:11.5px; }
 .caret { display:inline-block; width:7px; height:15px; background:var(--brand); margin-left:2px; vertical-align:-2px; animation:blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity:0; } }
-.dots i { display:inline-block; width:6px; height:6px; margin:0 2px; background:var(--muted); border-radius:50%; animation:bounce 1.2s infinite; }
-.dots i:nth-child(2) { animation-delay:.15s } .dots i:nth-child(3) { animation-delay:.3s }
-@keyframes bounce { 0%,60%,100% { transform:translateY(0) } 30% { transform:translateY(-5px) } }
+.thinking {
+  display:flex; align-items:center; align-self:flex-start; gap:6px;
+  padding:6px 18px 6px 4px; border-radius:16px;
+  background:#412350; color:white; font-size:14px; font-weight:500;
+}
+.thinking::before {
+  content:""; width:92px; height:46px; flex:none;
+  background:url(/genie.svg) center/contain no-repeat;
+}
 .preview { border:1.5px solid var(--brand); background:#fff; border-radius:14px; padding:12px 14px; display:flex; flex-direction:column; gap:4px; }
 .ph { display:flex; justify-content:space-between; }
 .line { display:flex; justify-content:space-between; gap:10px; } .line.total { border-top:1px dashed var(--line); padding-top:5px; font-weight:700; margin-top:3px; }
@@ -91,7 +97,7 @@ button:enabled:hover { filter:brightness(.94); }
 :focus-visible { outline:3px solid #2468bb; outline-offset:2px; }
 .banner { background:#412350 url(/genie.svg) right -10px center/47% auto no-repeat; padding:32px 41% 32px 28px; color:white; border-radius:20px; }
 @media (prefers-reduced-motion:no-preference) {
-  .intro, .banner { background-image:url("/genie.svg#animated"); }
+  .intro, .banner, .thinking::before { background-image:url("/genie.svg#animated"); }
 }
 .banner h2 { font-size:clamp(28px,3vw,40px); }
 .banner p { color:white; margin-bottom:0; }
@@ -136,7 +142,7 @@ button:enabled:hover { filter:brightness(.94); }
   .tabs button { font-size:13px; padding:10px 2px; }
 }
 @media(prefers-reduced-motion:reduce) {
-  .dots i,.caret,.spinner { animation:none; }
+  .caret,.spinner { animation:none; }
 }
 .auth .chips { max-width:390px; }
 @media(min-width:861px) {
