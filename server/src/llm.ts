@@ -28,7 +28,7 @@ export function priceFor(model: string): { in: number; out: number } {
 
 export class GroqLLM implements LLM {
   name: string;
-  constructor(private model = process.env.GROQ_MODEL ?? "openai/gpt-oss-120b", private key = process.env.GROQ_API_KEY) {
+  constructor(private model = process.env.GROQ_MODEL ?? "openai/gpt-oss-20b", private key = process.env.GROQ_API_KEY) {
     this.name = `groq:${model}`;
   }
 
@@ -71,7 +71,12 @@ export class GroqLLM implements LLM {
       const dailyCap = res.status === 429 && /tokens per day|\(TPD\)|requests per day|\(RPD\)/i.test(body); // retrying cannot help until the daily reset
       err.retryable = !dailyCap && (res.status === 429 || res.status >= 500 || /tool_use_failed/.test(body));
       const ra = Number(res.headers.get("retry-after"));
-      if (ra) err.retryAfterMs = Math.min(ra * 1000, 15000);
+      if (ra > 0) err.retryAfterMs = ra * 1000;
+      if (res.status === 429 && (dailyCap || ra > 8)) {
+        err.retryable = false;
+        err.infra = true;
+        err.retryMessage = dailyCap ? "Daily AI quota reached." : "AI rate limit reached. Try again in " + Math.ceil(ra) + " seconds.";
+      }
       throw err;
     }
 

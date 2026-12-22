@@ -161,3 +161,4 @@ button:enabled:hover { filter:brightness(.94); }
   .chat { min-height:440px; }
   .quick { padding-block:4px; }
 }
+.speech { flex-wrap:wrap; gap:5px; }

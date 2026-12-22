@@ -51,7 +51,9 @@ In a second terminal at the repository root, run `npm run dev:web`. Open [localh
 
 Select **Hinglish** for Hindi dictation and Roman-script Hinglish replies. **Auto** detects language from typed messages and uses Indian English for the mic. Try “Mujhe ₹300 ke andar kuch teekha chahiye, moongfali mat daalna” and then “Isko do kar do”.
 
-Use the microphone on HTTPS or localhost. Review the transcript, then press **Send** or **Bhejo**. Dictation never submits a message automatically. Use **Read aloud** or **Jawab suno** to hear the latest reply. Browser speech services may process audio remotely. Availability and pronunciation depend on your browser and installed voices.
+The default chat model is `openai/gpt-oss-20b`. Set `GROQ_MODEL` to override it and restart the API. Long Groq rate limits surface a retry message. A quantity edit on a single cart item and checkout confirmation can run without another model call.
+
+Use the microphone on HTTPS or localhost. If browser dictation fails, **Record with Groq** captures up to 20 seconds. Tap the stop square to finish early. The authenticated server forwards the audio to Groq Whisper Large V3 Turbo for transcription and does not save the recording. This option requires a Groq key even in scripted chat mode. Review the transcript, then press **Send** or **Bhejo**. Dictation never submits a message automatically. Use **Read aloud** or **Jawab suno** to hear the latest reply. Browser speech services may process audio remotely. Availability and pronunciation depend on your browser and installed voices.
 
 A refresh restores a valid pending preview while the server session is alive. An expired preview or a server restart requires a new preview. If a stream breaks, check the cart and orders before resending. The app reconnects to order updates without replaying checkout.
 

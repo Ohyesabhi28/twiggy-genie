@@ -155,7 +155,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
   const [offline, setOffline] = useState(false);
   const [language, setLanguage] = useState("auto");
   const hi = language === "hinglish";
-  const voice = useVoice(hi, setInput);
+  const voice = useVoice(hi, setInput, API, token);
   const locked = busy || !loaded || voice.listening;
   const latest = [...msgs].reverse().find(m => m.role === "assistant" && !m.streaming && m.text)?.text;
   const request = useRef<AbortController | null>(null);
@@ -345,12 +345,14 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
             <option value="english">English</option>
             <option value="hinglish">Hinglish</option>
           </select>
+          <button type="button" className="ghost" disabled={locked} onClick={() => voice.record(input)}
+            title="Send up to 20 seconds of recorded audio to Groq for transcription">Record with Groq</button>
           {voice.canSpeak && latest && <button className="ghost" disabled={locked} onClick={() => voice.read(latest)}>
             {voice.speaking ? "Stop audio" : hi ? "Jawab suno" : "Read aloud"}
           </button>}
         </div>
         {(voice.listening || voice.notice) && <div className="notice" role="status">
-          {voice.listening ? (hi ? "Sun raha hoon…" : "Listening…") : voice.notice}
+          {voice.processing ? "Transcribing…" : voice.cloud ? "Recording for Groq · Tap stop to transcribe (20s max)" : voice.listening ? (hi ? "Sun raha hoon…" : "Listening…") : voice.notice}
         </div>}
         <form className="composer" onSubmit={e => { e.preventDefault(); send(input); }}>
           <input value={input} onChange={e => { voice.setNotice(""); setInput(e.target.value); }} aria-label="Message Genie"

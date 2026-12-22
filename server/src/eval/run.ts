@@ -4,7 +4,7 @@ import "../env.js";
  * and grades them against ground truth read from the database, not from what the model says.
  *
  *   GROQ_API_KEY=... npm run eval                 # all 40 intents
- *   npm run eval -- --limit 25 --model openai/gpt-oss-120b
+ *   npm run eval -- --limit 25 --model openai/gpt-oss-20b
  *   npm run eval -- --dry                         # scripted stand-in model: only proves the harness works
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -29,7 +29,7 @@ const flag = (n: string) => args.includes(`--${n}`);
 const opt = (n: string) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const DRY = flag("dry");
 const bareModel = args.find((a) => /^[\w.-]+\/[\w.:-]+$/.test(a)); // `openai/gpt-oss-20b` arrives bare when npm eats `--model`
-const MODEL = opt("model") ?? bareModel ?? process.env.GROQ_MODEL ?? "openai/gpt-oss-120b";
+const MODEL = opt("model") ?? bareModel ?? process.env.GROQ_MODEL ?? "openai/gpt-oss-20b";
 const LIMIT = Number(opt("limit") ?? 40);
 // PowerShell/npm mangle `--ids 2,15,29` into bare numbers, so accept those too (and EVAL_IDS).
 // Accepts `2 15 29`, `2,15,29` and ranges like `1-25`.

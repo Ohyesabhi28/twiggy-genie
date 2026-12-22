@@ -64,6 +64,28 @@ export function createApp(opts: { db?: DB; llm?: LLM; mcpUrl?: () => string; tic
   const authLimit = limiter(20, 60_000);
   app.post("/api/auth/signup", authLimit, (req, res) => res.status(201).json(auth.signup(req.body ?? {})));
   app.post("/api/auth/login", authLimit, (req, res) => res.json(auth.login(req.body?.email, req.body?.password)));
+  app.post("/api/transcribe", requireUser, limiter(12, 60_000),
+    express.raw({type:["audio/webm","audio/mp4","audio/ogg","audio/wav"], limit:"2mb"}), async (req,res) => {
+      const key = process.env.GROQ_API_KEY;
+      if (!Buffer.isBuffer(req.body) || req.body.length < 256) throw new TwiggyError("BAD_AUDIO","Record a longer message in a supported format.",400);
+      if (!key) throw new TwiggyError("NO_VOICE", "Voice transcription is unavailable.", 503);
+      const type = req.get("content-type")!.split(";")[0];
+      const data = new FormData();
+      data.append("file",new Blob([new Uint8Array(req.body)],{type}),"voice." + type.split("/")[1]);
+      data.append("model","whisper-large-v3-turbo");
+      data.append("response_format","verbose_json");
+      if (req.query.lang === "hi") data.append("language","hi");
+      try {
+        const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+          method:"POST",headers:{Authorization:"Bearer " + key},body:data,signal:AbortSignal.timeout(18000)
+        });
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (!result.text?.trim() || result.segments?.every((seg: any) => seg.no_speech_prob > 0.8))
+          return res.status(422).json({error:{message:"No speech detected. Please try again."}});
+        res.set("Cache-Control","no-store").json({text:result.text.trim()});
+      } catch { throw new TwiggyError("VOICE_FAILED","Couldn’t transcribe. Try again or type.",502); }
+    });
   app.get("/api/me", requireUser, (req, res) => res.json({ user: req.user }));
   app.put("/api/me", requireUser, (req, res) => res.json({ user: auth.updateProfile(req.user!.id, req.body ?? {}) }));
 
@@ -118,7 +140,7 @@ export function createApp(opts: { db?: DB; llm?: LLM; mcpUrl?: () => string; tic
     try {
       await genie.turn(req.user!, req.token!, message, emit, ac.signal, req.body?.language);
     } catch (e: any) {
-      emit({ type: "error", message: e instanceof TwiggyError ? e.message : "Genie hit a problem. Please try again." });
+      emit({ type: "error", message: e instanceof TwiggyError ? e.message : e.retryMessage ?? "Genie hit a problem. Please try again." });
       if (!(e instanceof TwiggyError)) console.error("[chat]", e);
     }
     res.end();
@@ -155,6 +177,7 @@ export function createApp(opts: { db?: DB; llm?: LLM; mcpUrl?: () => string; tic
   app.use((_req, res) => res.status(404).json({ error: { code: "NOT_FOUND", message: "No such route" } }));
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof TwiggyError) return void res.status(err.status).json({ error: { code: err.code, message: err.message, hint: err.hint } });
+    if (err?.type === "entity.too.large") return void res.status(413).json({error:{message:"Request too large."}});
     if (err?.type === "entity.parse.failed") return void res.status(400).json({ error: { code: "BAD_JSON", message: "Invalid JSON body" } });
     console.error("[http]", err);
     res.status(500).json({ error: { code: "INTERNAL", message: "Unexpected server error" } });

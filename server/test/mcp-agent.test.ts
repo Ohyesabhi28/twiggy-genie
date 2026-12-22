@@ -151,10 +151,14 @@ describe("Genie agent gating", () => {
     await run(planner(() => id), async (g, S) => {
       id = pick(S).id;
       await g("order some food");
+      const before = S.genie.pending(S.user.id).confirmation_id;
       const r = await g("yes but make it two");
       assert.ok(!r.orderPlaced);
       assert.equal(S.db.prepare("SELECT COUNT(*) n FROM orders").get().n, 0);
-      assert.equal(S.genie.pending(S.user.id), undefined);
+      const after = S.genie.pending(S.user.id);
+      assert.notEqual(after.confirmation_id, before);
+      assert.equal(after.preview.items[0].quantity, 2);
+      assert.equal(r.usage.prompt_tokens, 0);
     });
   });
 
@@ -245,6 +249,27 @@ describe("Genie agent gating", () => {
       S.db.prepare("UPDATE confirmations SET expires_at=0").run();
       assert.equal(S.genie.resumePreview(S.user), undefined);
       assert.ok(!(await g("yes")).orderPlaced);
+    });
+  });
+
+  it("offers rice for unavailable biryani without adding a substitute", async () => {
+    await run(() => ({tool_calls:[tool("search_restaurants", {
+      query:"veg biryani", min_spice:4, max_spice:2, cuisine:"Biryani"
+    })]}), async (g, S) => {
+      const result = await g("Veg biryani chahiye 350 rupaye tak");
+      assert.match(result.text, /rice/i);
+      assert.equal(result.toolLog[0].args.min_spice, undefined);
+      assert.equal(result.toolLog[1].args.max_price, 350);
+      assert.equal(S.commerce.viewCart(S.user).item_count, 0);
+      assert.equal(S.llm.calls.length, 1);
+    }, {diet:"veg", city:"Bengaluru", allergens:[], budget:500});
+  });
+
+  it("requires auth and rejects invalid transcription payloads locally", async () => {
+    await run(() => ({}), async (_, S) => {
+      assert.equal((await S.api("/api/transcribe", {body:{}})).status, 401);
+      const result = await S.api("/api/transcribe", {token:S.token, body:{}});
+      assert.equal(result.status, 400);
     });
   });
 
