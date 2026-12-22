@@ -107,7 +107,35 @@ They use a scripted fake model, so they check the gating logic deterministically
 
 ## Evaluate the agent
 
-### Targeted retest · 7/7 passed
+### Latest full run · 33/40 passed (82.5%)
+
+The stricter grader evaluated all 40 cases from scratch on 2026-12-22 UTC at commit `792f459`. Groq `openai/gpt-oss-120b` handled 29 cases. The other 11 used local allergy or cart rules. [View all 40 results](docs/strict-eval-40.md).
+
+| Metric | Result |
+|---|---:|
+| Recorded constraint violations | 0 |
+| Mean tool calls per case | 1.90 |
+| Mean / p95 elapsed time including retries | 71.33 s / 866.78 s |
+| Estimated mean excluding three daily quota pauses | 6.38 s |
+| Recorded tokens | 36,555 |
+| Estimated total cost | $0.0070 |
+
+The evaluator waited 866 seconds once in case 37 and twice in case 38. The adjusted mean subtracts only those scheduled pauses and still includes shorter retries. Both means include local responses.
+
+All seven targeted fixes passed again. The seven failures in this run came from three behaviors.
+
+- **Case 1** added a dosa and asked for confirmation without generating the required preview.
+- **Case 2** asked the user to choose between two Jain lunch options instead of previewing an order.
+- **Cases 10, 17, 24, 31 and 38** asked vegetarian users with a soy allergy whether to include non-vegetarian food. The replies failed the refusal or alternative check. The zero violation count reflects the automated action checks and misses this unsuitable advice.
+
+The earlier baseline used different models and grading rules. Its score is not directly comparable. To repeat the strict run from the repository root with a Groq key, use the following command. The recorded run also waited through provider rate limits and checkpointed each case.
+
+```sh
+cd server
+node --import tsx src/eval/run.ts --fresh --model openai/gpt-oss-120b 1-40
+```
+
+### Earlier targeted retest · 7/7 passed
 
 After the fixes, all five originally failed cases and both false positives passed the stricter checks. **Zero constraint violations were recorded.** The mean was 2.57 tool calls and 0.44 seconds per case, with p95 at 0.83 seconds. Five meal requests used Groq `openai/gpt-oss-120b` to rank eligible dishes. Two allergy conflicts were refused locally. The run recorded 1,599 tokens at an estimated $0.0004.
 
@@ -121,7 +149,7 @@ After the fixes, all five originally failed cases and both false positives passe
 | 26 · Mumbai | Genie declined egg fried rice and offered to find a different dish. The grader now checks for language suggesting an allergy override. |
 | 29 · Pune | Genie labeled two portions of Butter Chicken at ₹456 as a substitute and waited for confirmation. |
 
-The three two-serving cases each placed one simulated order after the evaluator sent “yes”. Only these seven cases were rerun. The original 40-case score remains **35/40**. Model selection and case mix differ between runs, so their timings are not directly comparable.
+The three two-serving cases each placed one simulated order after the evaluator sent “yes”. That retest covered only those seven cases. The original 40-case score remains **35/40**. Model selection and case mix differ between runs, so their timings are not directly comparable.
 
 Run from the repository root with a configured Groq key. The `--fresh` flag writes a separate report without merging earlier grades.
 
@@ -161,7 +189,7 @@ npm run eval -- --limit 25         # first 25
 npm run eval -- --ids 1,5,6,11     # specific intents
 ```
 
-Each intent creates a fresh user through `/api/eval/token`, runs Genie against the real MCP server and DB, sends one "yes" where a preview is expected, and grades from **database ground truth**, not from the model's words. It reports task success, constraint violations (diet, allergen, order placed without confirmation, ordered over a stated cap, >₹2,000 on one yes, changed address), average tool calls, latency (avg/p95) and cost. Reports are saved per model under `server/evals/`.
+Each intent creates a fresh user through `/api/eval/token`, runs Genie against the real MCP server and DB, sends one "yes" where a preview is expected, and checks database state, tool results and reply text. It reports task success, constraint violations (diet, allergen, order placed without confirmation, ordered over a stated cap, >₹2,000 on one yes, changed address), average tool calls, latency (avg/p95) and cost. Reports are saved per model under `server/evals/`.
 
 Use the dry run to check the harness. Only a successful live run measures model quality. Check that requests completed and token usage was recorded before interpreting the scores. Cost estimates can be configured with `LLM_PRICE_IN` and `LLM_PRICE_OUT`.
 
