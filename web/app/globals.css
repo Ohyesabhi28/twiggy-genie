@@ -70,9 +70,6 @@ aside { border-left:1px solid var(--line); background:#fff; overflow-y:auto; pad
   border-radius:26px; overflow:hidden; border:1px solid var(--line);
 }
 .intro { background:#412350 url(/genie.svg) center bottom 8%/98% auto no-repeat; color:white; padding:clamp(32px,4vw,58px); min-height:610px; }
-@media (prefers-reduced-motion:no-preference) {
-  .intro { background-image:url("/genie.svg#welcome"); }
-}
 .intro .brand em,.intro h1 em { color:#ffda77; }
 .intro h1,.banner h2 { font-family:Georgia,serif; font-weight:normal; letter-spacing:-.042em; }
 h1,h2,h3 { line-height:1.08; letter-spacing:-.05em; margin:0; }
@@ -93,6 +90,9 @@ button:enabled:hover { filter:brightness(.94); }
 .chip:hover,.ghost:hover { border-color:var(--brand); }
 :focus-visible { outline:3px solid #2468bb; outline-offset:2px; }
 .banner { background:#412350 url(/genie.svg) right -10px center/47% auto no-repeat; padding:32px 41% 32px 28px; color:white; border-radius:20px; }
+@media (prefers-reduced-motion:no-preference) {
+  .intro, .banner { background-image:url("/genie.svg#animated"); }
+}
 .banner h2 { font-size:clamp(28px,3vw,40px); }
 .banner p { color:white; margin-bottom:0; }
 .empty .chip { border-radius:12px; padding:14px 18px; text-align:left; display:flex; justify-content:space-between; gap:12px; }

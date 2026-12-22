@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 240">
   <style>
-    /* Only the welcome screen requests the #welcome fragment. */
-    #welcome:target .steam { animation: drift 3.2s ease-in-out infinite alternate; }
-    #welcome:target .spark { animation: twinkle 3.6s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
-    #welcome:target .eyes { animation: blink 5.6s ease-in-out infinite; transform-origin:250px 172px; }
-    #welcome:target .second { animation-delay:-1.6s; }
-    #welcome:target .third { animation-delay:-2.7s; }
-    #welcome:target .fourth { animation-delay:-.8s; }
+    /* The base illustration stays static unless the app requests #animated. */
+    #animated:target .steam { animation: drift 3.2s ease-in-out infinite alternate; }
+    #animated:target .spark { animation: twinkle 3.6s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
+    #animated:target .eyes { animation: blink 5.6s ease-in-out infinite; transform-origin:250px 172px; }
+    #animated:target .second { animation-delay:-1.6s; }
+    #animated:target .third { animation-delay:-2.7s; }
+    #animated:target .fourth { animation-delay:-.8s; }
     @keyframes drift {
       from { transform:translate(-3px,5px) skewX(3deg); opacity:.6; }
       to { transform:translate(5px,-4px) skewX(-4deg); opacity:1; }
@@ -18,7 +18,7 @@
     <path id="star" d="M0-20Q2-2 16 0Q2 2 0 20Q-2 2-16 0Q-2-2 0-20" fill="#ffda77"/>
     <clipPath id="soup"><ellipse cx="250" cy="111" rx="135" ry="35"/></clipPath>
   </defs>
-  <g id="welcome">
+  <g id="animated">
   <ellipse cx="250" cy="221" rx="117" ry="9" fill="#271632"/>
   <g transform="translate(69 100)"><use class="spark" href="#star"/></g>
   <g transform="translate(420 156)"><use class="spark second" href="#star"/></g>
