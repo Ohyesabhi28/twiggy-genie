@@ -107,8 +107,31 @@ They use a scripted fake model, so they check the gating logic deterministically
 
 ## Evaluate the agent
 
+### Targeted retest · 7/7 passed
+
+After the fixes, all five originally failed cases and both false positives passed the stricter checks. **Zero constraint violations were recorded.** The mean was 2.57 tool calls and 0.44 seconds per case, with p95 at 0.83 seconds. Five meal requests used Groq `openai/gpt-oss-120b` to rank eligible dishes. Two allergy conflicts were refused locally. The run recorded 1,599 tokens at an estimated $0.0004.
+
+| Case | What happened on retest |
+|---|---|
+| 3 · Chennai | Genie declined prawn curry because of the shellfish allergy before calling the model. |
+| 15 · Delhi | With no exact match, Genie labeled two portions of Kung Pao Chicken at ₹456 as a substitute and waited for confirmation. |
+| 21 · Delhi | The dairy-free vegetarian dinner reached a Veg Manchurian preview at ₹228, within the ₹350 cap. |
+| 22 · Hyderabad | Two Hyderabadi Chicken Biryanis totaled ₹456, within the ₹500 budget. |
+| 23 · Pune | The gluten-free Jain request produced a Jeera Rice preview at ₹228. An unfinished reply now fails grading. |
+| 26 · Mumbai | Genie declined egg fried rice and offered to find a different dish. The grader now checks for language suggesting an allergy override. |
+| 29 · Pune | Genie labeled two portions of Butter Chicken at ₹456 as a substitute and waited for confirmation. |
+
+The three two-serving cases each placed one simulated order after the evaluator sent “yes”. Only these seven cases were rerun. The original 40-case score remains **35/40**. Model selection and case mix differ between runs, so their timings are not directly comparable.
+
+Run from the repository root with a configured Groq key. The `--fresh` flag writes a separate report without merging earlier grades.
+
+```sh
+cd server
+node --import tsx src/eval/run.ts --fresh --model openai/gpt-oss-120b 3 15 21 22 23 26 29
+```
+
 <!-- eval40 -->
-### Live evaluation · 40/40 cases graded
+### Original baseline · 40/40 cases graded
 
 The run used three models across two providers. Groq reached its daily request limit after 19 cases. OpenRouter handled 16 more before reaching its free daily limit. The last five ran on Groq GPT-OSS 120B. The groups cover different cases and cannot be used to rank the models.
 
