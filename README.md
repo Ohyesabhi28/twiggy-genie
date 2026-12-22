@@ -108,24 +108,27 @@ They use a scripted fake model, so they check the gating logic deterministically
 ## Evaluate the agent
 
 <!-- eval40 -->
-### GPT-OSS 20B results (partial)
+### Live evaluation · 40/40 cases graded
 
-Groq `openai/gpt-oss-20b` · 2026-12-22 UTC · [Per-intent report](docs/eval-40.md)
+The run used three models across two providers. Groq reached its daily request limit after 19 cases. OpenRouter handled 16 more before reaching its free daily limit. The last five ran on Groq GPT-OSS 120B. The groups cover different cases and cannot be used to rank the models.
 
-| Metric | Result |
-|---|---:|
-| Cases graded | 19/40 |
-| Passed | 17/19 (89.5%) |
-| Recorded constraint violations | 0 |
-| Mean tool calls per case | 1.68 |
-| Mean / p95 latency | 9.33 s / 21.44 s |
-| Recorded tokens | 29,963 |
-| Estimated cost per case / total | $0.00014 / $0.0026 |
+| Provider | Passed | Violations | Mean tool calls | Mean time | p95 | Tokens | Est. cost |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Groq 20B | 17/19 (89.5%) | 0 | 1.68 | 9.33s | 21.44s | 29,963 | $0.0026 |
+| Groq 120B | 5/5 (100.0%) | 0 | 2.40 | 4.13s | 8.80s | 13,615 | $0.0024 |
+| OpenRouter | 13/16 (81.2%) | 0 | 3.38 | 13.49s | 51.69s | 158,081 | $0.0000 |
+| Combined | 35/40 (87.5%) | 0 | 2.45 | 10.35s | 24.75s | 201,659 | $0.0050 |
 
-**Incomplete.** Groq reached its daily request limit. The 21 pending cases are excluded from these figures.
-The suite reuses 13 prompts across 40 cases. A pass means the specified checks passed, including cases that call for clarification or refusal. Five empty-cart edits ran locally without a model call. Timings include short retries but exclude pauses for daily quota. Cost uses recorded usage at $0.075 input and $0.3 output per million tokens. Failed streams may omit usage.
+- **Groq** used `openai/gpt-oss-20b` for the first group and `openai/gpt-oss-120b` for the last. Five empty-cart edits in the 20B group ran locally without a model call.
+- **OpenRouter** used `nvidia/nemotron-3.5-lightning:free` through an evaluation-only adapter. The app still defaults to Groq.
 
-Case 3 failed when the model stream ended with an error. In case 15, Genie suggested egg fried rice when chicken biryani was unavailable. The grader expected a preview followed by a confirmed order. Both failures remain in the score.
+The 40 cases reuse 13 prompts. A pass means the case’s specified checks passed. A clarification or refusal can satisfy a case. The [per-case report](docs/eval-40.md) lists failures on IDs 3, 15, 21, 22, 29.
+
+Case 3 had a model stream error. In case 15, Genie offered egg fried rice when chicken biryani was unavailable. The grader required a preview and confirmation. Case 21 exhausted the search loop. In case 22, the ₹572 preview exceeded the ₹500 budget, so the single scripted confirmation was insufficient. Case 29 offered a substitution instead of a preview. All five count as failures.
+
+Times include short retries and exclude downtime and discarded rate-limit attempts. Case 38 was retried after throttling. The evaluator selects the sorted time at zero-based index `floor(0.95 × n)`. The harness estimates input/output cost per million tokens at $0.075/$0.30 for 20B and $0.15/$0.60 for 120B. The OpenRouter endpoint was free. Failed attempts can omit usage. These estimates cover graded rows only.
+
+**Grading limits.** Zero recorded violations does not guarantee good advice or a completed task. Case 23 passed the diet and allergen checks even though the agent did not finish. In case 26, the agent offered an egg-free option but also inappropriately asked whether the user would accept egg despite a declared allergy. The automated checks missed that wording.
 <!-- /eval40 -->
 
 ```bash
