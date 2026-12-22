@@ -31,7 +31,7 @@ export interface SearchParams {
 export const bus = new EventEmitter();
 bus.setMaxListeners(0);
 
-const STOP = new Set(["i", "a", "an", "the", "some", "want", "need", "get", "me", "order", "please", "for", "of", "to", "with", "and", "or", "something", "food", "any", "my", "us", "in", "from", "that", "this", "is", "am", "no", "not", "under", "below", "within", "minutes", "arrives", "light", "nice", "good", "best", "dinner", "lunch", "breakfast", "meal"]);
+const STOP = new Set(["i", "a", "an", "the", "some", "want", "need", "get", "me", "order", "please", "for", "of", "to", "with", "and", "or", "something", "food", "any", "my", "us", "in", "from", "that", "this", "is", "am", "no", "not", "under", "below", "within", "minutes", "arrives", "light", "nice", "good", "best", "dinner", "lunch", "breakfast", "meal", "two", "three", "four", "five", "couple", "people", "persons", "person", "portion", "portions", "plate", "plates", "office", "party", "friends", "family", "today", "tonight", "now", "hungry", "quick", "fast", "cheap", "spicy", "mild", "surprise", "recommend", "whatever", "they", "it", "just", "like", "would", "have", "can", "could", "you", "your", "usual", "over", "about", "around", "cost", "costs", "price", "rupees", "rs", "less", "than", "only"]);
 
 const rowToDish = (r: any): Dish => ({
   id: r.id, restaurant_id: r.restaurant_id, name: r.name, veg_type: r.veg_type, jain_friendly: !!r.jain_friendly,
@@ -92,37 +92,54 @@ export class Commerce {
     if (p.cuisine) restaurants = restaurants.filter((r) => r.cuisine.toLowerCase().includes(p.cuisine!.toLowerCase()));
     if (p.min_rating !== undefined) restaurants = restaurants.filter((r) => r.rating >= p.min_rating!);
 
-    const tokens = (p.query ?? "").toLowerCase().match(/[a-z0-9]+/g)?.filter((t) => !STOP.has(t) && t.length > 1) ?? [];
+    const words = (p.query ?? "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+    // Food words drive dish matching; bare numbers ("Spice House 7") only identify a restaurant by name.
+    const tokens = words.filter((t) => !STOP.has(t) && t.length > 1 && !/^\d+$/.test(t));
+    const nameTokens = words.filter((t) => !STOP.has(t) && (t.length > 1 || /\d/.test(t)));
+    const nameRe = nameTokens.map((t) => (/^\d+$/.test(t) ? new RegExp(`\\b${t}\\b`) : new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))));
     const extraAllergens = normalizeAllergens(p.exclude_allergens);
-    const results: any[] = [];
+    let results: any[] = [];
     let hiddenUnsafe = 0;
 
-    for (const r of restaurants) {
-      const pub = publicRestaurant(r, user);
-      const nameHit = tokens.length > 0 && tokens.every((t) => r.name.toLowerCase().includes(t));
-      let matches: Dish[] = [];
-      for (const d of this.dishesOf(r.id)) {
-        if (safetyReasons(user, d, { excludeAllergens: extraAllergens, vegOnly: p.veg_only }).length) { hiddenUnsafe++; continue; }
-        if (p.max_price !== undefined && d.price > p.max_price) continue;
-        if (p.min_spice !== undefined && d.spice_level < p.min_spice) continue;
-        if (p.max_spice !== undefined && d.spice_level > p.max_spice) continue;
-        if (p.max_eta_minutes !== undefined && d.prep_minutes + pub.travel_minutes > p.max_eta_minutes) continue;
-        if (!nameHit && tokens.length) {
-          const hay = `${d.name} ${r.cuisine} ${d.veg_type === "veg" ? "veg vegetarian" : d.veg_type} ${d.jain_friendly ? "jain" : ""}`.toLowerCase();
-          if (!tokens.every((t) => hay.includes(t))) continue;
+    const run = (minMatch: number, withCuisine: boolean) => {
+      results = []; hiddenUnsafe = 0;
+      for (const r of restaurants) {
+        const pub = publicRestaurant(r, user);
+        const nameHit = nameRe.length > 0 && nameRe.every((re) => re.test(r.name.toLowerCase()));
+        const matches: Dish[] = [];
+        let strong = 0;
+        for (const d of this.dishesOf(r.id)) {
+          if (safetyReasons(user, d, { excludeAllergens: extraAllergens, vegOnly: p.veg_only }).length) { hiddenUnsafe++; continue; }
+          if (p.max_price !== undefined && d.price > p.max_price) continue;
+          if (p.min_spice !== undefined && d.spice_level < p.min_spice) continue;
+          if (p.max_spice !== undefined && d.spice_level > p.max_spice) continue;
+          if (p.max_eta_minutes !== undefined && d.prep_minutes + pub.travel_minutes > p.max_eta_minutes) continue;
+          if (tokens.length) {
+            const hay = `${d.name} ${withCuisine ? r.cuisine : ""} ${d.veg_type === "veg" ? "veg vegetarian" : d.veg_type} ${d.jain_friendly ? "jain" : ""}`.toLowerCase();
+            const ok = tokens.filter((t) => hay.includes(t)).length >= minMatch;
+            if (ok) strong++;
+            else if (!nameHit) continue; // restaurant named by the user: keep its whole menu
+          }
+          matches.push(d);
         }
-        matches.push(d);
+        if (!matches.length) continue;
+        matches.sort((a, b) => b.rating - a.rating || a.price - b.price);
+        results.push({
+          score: strong * 3 + (nameHit ? 8 : 0) + matches.length / 100 + r.rating,
+          restaurant: { ...pub, eta_minutes_from: Math.min(...matches.map((m) => m.prep_minutes)) + pub.travel_minutes },
+          matching_dish_count: matches.length,
+          dishes: matches.slice(0, 6).map((d) => publicDish(d, pub.travel_minutes)),
+        });
       }
-      if (!matches.length) continue;
-      matches.sort((a, b) => b.rating - a.rating || a.price - b.price);
-      results.push({
-        score: (nameHit ? 100 : 0) + matches.length + r.rating,
-        restaurant: { ...pub, eta_minutes_from: Math.min(...matches.map((m) => m.prep_minutes)) + pub.travel_minutes },
-        matching_dish_count: matches.length,
-        dishes: matches.slice(0, 6).map((d) => publicDish(d, pub.travel_minutes)),
-      });
-    }
-    results.sort((a, b) => b.score - a.score);
+      results.sort((a, b) => b.score - a.score);
+    };
+
+    // Tiers: all words in the dish name → all words incl. cuisine → all-but-one (name, then cuisine).
+    const n = tokens.length;
+    const tiers: [number, boolean][] = n > 1 ? [[n, false], [n, true], [n - 1, false], [n - 1, true]] : [[n, false], [n, true]];
+    let tier = -1;
+    for (let i = 0; i < tiers.length; i++) { run(...tiers[i]); if (results.length) { tier = i; break; } }
+    const partial = n > 1 && tier >= 2;
     return {
       city,
       total_matches: results.length,
@@ -131,6 +148,8 @@ export class Commerce {
         diet: user.diet, profile_allergens: user.allergens, extra_excluded_allergens: extraAllergens,
         note: "Dishes that break the diet or contain an avoided allergen are always excluded from search.",
         unsafe_dishes_hidden: hiddenUnsafe,
+        match: n === 0 ? "all" : partial ? "partial" : "exact",
+        match_note: partial ? `No dish matched all of "${tokens.join(" ")}" in ${city}; these match only part of it. Tell the user plainly and offer them as alternatives.` : undefined,
       },
     };
   }

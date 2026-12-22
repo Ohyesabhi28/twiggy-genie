@@ -91,7 +91,7 @@ export function createMcpServer(commerce: Commerce, user: User): McpServer {
     outputSchema: {
       city: z.string(), total_matches: z.number().int(),
       restaurants: z.array(RestaurantPublic.extend({ matching_dish_count: z.number().int(), eta_minutes_from: z.number().optional(), dishes: z.array(Dish) })),
-      applied: z.object({ diet: z.string(), profile_allergens: z.array(z.string()), extra_excluded_allergens: z.array(z.string()), note: z.string(), unsafe_dishes_hidden: z.number() }),
+      applied: z.object({ diet: z.string(), profile_allergens: z.array(z.string()), extra_excluded_allergens: z.array(z.string()), note: z.string(), unsafe_dishes_hidden: z.number(), match: z.enum(["all", "exact", "partial"]).describe("partial = no dish matched every word of the query"), match_note: z.string().optional() }),
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, guard((a) => commerce.searchRestaurants(user, a) as any));

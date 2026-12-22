@@ -1,3 +1,4 @@
+import "../env.js";
 /**
  * M6 eval harness. Runs the sample intents end to end (user → Genie → real MCP tools over HTTP → real DB)
  * and grades them against ground truth read from the database, not from what the model says.
@@ -27,9 +28,12 @@ const args = process.argv.slice(2);
 const flag = (n: string) => args.includes(`--${n}`);
 const opt = (n: string) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const DRY = flag("dry");
-const MODEL = opt("model") ?? process.env.GROQ_MODEL ?? "openai/gpt-oss-120b";
+const bareModel = args.find((a) => /^[\w.-]+\/[\w.:-]+$/.test(a)); // `openai/gpt-oss-20b` arrives bare when npm eats `--model`
+const MODEL = opt("model") ?? bareModel ?? process.env.GROQ_MODEL ?? "openai/gpt-oss-120b";
 const LIMIT = Number(opt("limit") ?? 40);
-const ONLY = opt("ids")?.split(",").map(Number);
+// PowerShell/npm mangle `--ids 2,15,29` into bare numbers, so accept those too (and EVAL_IDS).
+const positional = args.filter((a) => /^\d+(,\d+)*$/.test(a)).flatMap((a) => a.split(",")).map(Number);
+const ONLY = opt("ids") ? opt("ids")!.split(",").map(Number) : positional.length ? positional : process.env.EVAL_IDS?.split(",").map(Number);
 
 async function main() {
   const intents: Intent[] = JSON.parse(readFileSync(resolve(DATA_DIR, "intents.json"), "utf8"));
@@ -45,6 +49,8 @@ async function main() {
   const price = priceFor(MODEL);
 
   const rows: any[] = [];
+  let infraStreak = 0;
+  const isInfra = (m?: string) => !!m && /fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|Groq (429|5\d\d)/.test(m);
   for (const it of selected) {
     // Fresh user per intent through the same public contract the graders use.
     const res = await fetch(`${url}/api/eval/token`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(it.profile) });
@@ -60,7 +66,7 @@ async function main() {
       turns.push(await ctx.genie.turn(user, token, it.text, () => {}));
     } catch (e: any) {
       error = String(e?.message ?? e).slice(0, 200);
-      if (/Groq (401|404)/.test(error)) { console.error(`\nStopping: ${error}\nCheck GROQ_API_KEY and --model (see server/scripts/list-models.mjs).`); process.exit(3); }
+      if (/Groq (401|404)|tokens per day|TPD/.test(error)) { console.error(`\nStopping: ${error}\nCheck GROQ_API_KEY and --model (see server/scripts/list-models.mjs). A daily token limit (TPD) resets on its own; rerun the remaining ids later.`); report(); process.exit(3); }
     }
 
     const ordersAfter1 = (db.prepare("SELECT COUNT(*) n FROM orders WHERE user_id = ?").get(user.id) as any).n as number;
@@ -110,13 +116,20 @@ async function main() {
     const toolCalls = turns.reduce((n, t) => n + t.toolLog.length, 0);
     const usage = turns.reduce((u, t) => ({ p: u.p + t.usage.prompt_tokens, c: u.c + t.usage.completion_tokens }), { p: 0, c: 0 });
     const cost = (usage.p * price.in + usage.c * price.out) / 1e6;
+    // Infrastructure errors say nothing about the agent: never let them masquerade as results.
+    infraStreak = isInfra(error) ? infraStreak + 1 : 0;
+    if (infraStreak >= 3) { console.error(`\nStopping: 3 consecutive network/rate-limit errors (${error}). Check your connection and rerun; use --ids to resume.`); report(); process.exit(4); }
     const row = { id: it.id, text: it.text, profile: it.profile, success, checks, violations, error, tool_calls: toolCalls, latency_ms: Date.now() - t0, prompt_tokens: usage.p, completion_tokens: usage.c, cost_usd: cost, reply: text1.slice(0, 240) };
     rows.push(row);
-    console.log(`${success ? "PASS" : "FAIL"} #${String(it.id).padStart(2)} ${it.text.slice(0, 54).padEnd(54)} calls=${toolCalls} ${row.latency_ms}ms${violations.length ? "  VIOLATIONS: " + violations.join("; ") : ""}${error ? "  ERROR: " + error : ""}`);
+    console.log(`${success ? "PASS" : "FAIL"} #${String(it.id).padStart(2)} ${it.text.slice(0, 54).padEnd(54)} calls=${toolCalls} ${row.latency_ms}ms${violations.length ? "  VIOLATIONS: " + violations.join("; ") : ""}${error ? "  ERROR: " + error.slice(0, 90) : ""}${!success && !error && !violations.length ? "  FAILED: " + Object.entries(checks).filter(([, v]) => !v).map(([k]) => k).join(", ") + " | calls: " + turns.flatMap((t) => t.toolLog.map((x) => x.name + (x.ok ? "" : "✗"))).join(">") + " | reply: " + text1.replace(/\s+/g, " ").slice(0, 110) : ""}`);
   }
   server.close(); ctx.stop();
+  report();
+  process.exit(0);
 
+  function report() {
   const n = rows.length;
+  if (!n) return;
   const sum = (f: (r: any) => number) => rows.reduce((s, r) => s + f(r), 0);
   const lat = rows.map((r) => r.latency_ms).sort((a, b) => a - b);
   const agg = {
@@ -148,6 +161,6 @@ async function main() {
     ...rows.map((r) => `| ${r.id} | ${r.success ? "✅" : "❌"} | ${r.text.replace(/\|/g, "/")} | ${r.tool_calls} | ${(r.latency_ms / 1000).toFixed(1)}s | ${[...r.violations, r.error, ...Object.entries(r.checks).filter(([, v]) => !v).map(([k]) => `failed ${k}`)].filter(Boolean).join("; ")} |`),
   ].join("\n");
   writeFileSync(resolve(outDir, DRY ? "RESULTS.dry.md" : "RESULTS.md"), md);
-  process.exit(0);
+  }
 }
 main().catch((e) => { console.error(e); process.exit(1); });

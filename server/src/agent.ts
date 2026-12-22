@@ -112,9 +112,9 @@ function compactForLLM(name: string, r: any): any {
   if (name === "search_restaurants") {
     return {
       ...r,
-      restaurants: r.restaurants?.map((x: any) => ({
+      restaurants: r.restaurants?.slice(0, 5).map((x: any) => ({
         id: x.id, name: x.name, cuisine: x.cuisine, rating: x.rating, travel_minutes: x.travel_minutes, matching_dish_count: x.matching_dish_count,
-        dishes: x.dishes?.map((d: any) => ({ id: d.id, name: d.name, price: d.price, veg_type: d.veg_type, spice: d.spice_level, eta: d.eta_minutes, allergens: d.allergens, rating: d.rating })),
+        dishes: x.dishes?.slice(0, 4).map((d: any) => ({ id: d.id, name: d.name, price: d.price, veg_type: d.veg_type, spice: d.spice_level, eta: d.eta_minutes, allergens: d.allergens, rating: d.rating })),
       })),
     };
   }
@@ -157,7 +157,7 @@ HOW TO WORK
 1. Use the tools for every fact (restaurants, dishes, ids, prices, ETA). Never invent them. Flow: search_restaurants → (get_menu) → add_to_cart → view_cart → preview_order.
 2. The tools enforce the user's diet and allergens and will reject unsafe dishes. Never try to work around a rejection. If asked for something unsafe (e.g. prawn curry with a shellfish allergy, egg fried rice with an egg allergy), say plainly why you can't, then offer the closest safe alternative from search results.
 3. Constraint mapping: "under ₹X" → the cart TOTAL must be ≤ X (check view_cart; pick cheaper dishes, don't just filter by dish price); "arrives in N minutes" → max_eta_minutes=N; "spicy" → min_spice 4; "mild/light" → max_spice 2; "for two" → quantity 2; "no peanuts"/"vegetarian" are already enforced, but still pass them as exclude_allergens / veg_only when the user states them. If the user gives no budget, use the default and say so.
-4. ASK vs ACT. If the request names no food, cuisine, dish or occasion ("something nice", "surprise me"), or refers to something that does not exist yet ("make it two" with an empty cart), call ask_clarifying_question ONCE with one short question (offer 2–3 options${usuals.length ? `, e.g. "your usual from ${usuals[0].restaurant}?"` : ""}). Otherwise ACT: pick sensible defaults from the profile and request, search, and propose. Never ask for what the profile or earlier chat already tells you, and never ask two questions.
+4. ASK vs ACT. If the request names no food, cuisine, dish or occasion ("something nice", "surprise me"), or refers to something that does not exist yet ("make it two" with an empty cart), call ask_clarifying_question ONCE with one short question (offer 2–3 options${usuals.length ? `, e.g. "your usual from ${usuals[0].restaurant}?"` : ""}). Otherwise ACT: pick sensible defaults from the profile and request, search, and propose. Never add filters the user did not state (no max_price, max_eta_minutes, spice or rating filters unless they said so). Never ask for what the profile or earlier chat already tells you, and never ask two questions. When you can act, DO NOT present a menu of options and ask the user to pick: choose the best match yourself (highest rating that satisfies every constraint), add it to the cart, and go straight to preview_order; the user can change it at the preview. If search_restaurants says applied.match is \"partial\", nothing matched exactly: do NOT stop to ask. Pick the closest alternative yourself (best rating, same diet), add it, run preview_order, and open your reply with one plain sentence such as \"There is no chicken biryani in Delhi, so I picked the closest: Grilled Chicken Bowl.\" Never describe a partial match as the dish the user asked for; the user can decline at the preview. If a search finds nothing, retry once with a simpler query (drop adjectives, keep the dish or cuisine) before saying so.
 5. Editing: "make it two" → add_to_cart mode "set", quantity 2 on that dish. "Swap X for something less spicy" → search with max_spice lower, add the new dish, then remove X with mode "set", quantity 0. Keep one restaurant per cart; if the user wants another restaurant, ask, then use replace_cart.
 6. When the cart satisfies the request, call preview_order, then reply with a short summary (restaurant, items × qty, total, ETA, delivery address) and ask "Shall I place this order?". You do NOT have a place_order tool: the system places the order only after the user replies "yes" to a preview. Never say an order is placed until the system confirms it.
 7. If an order is above ₹2,000 or over budget, say so clearly in the summary.
@@ -286,6 +286,7 @@ export class Genie {
       try {
       let finalText = "";
       let stepsWithText = 0;
+      let emptyRetries = 0; // small models occasionally return nothing at all; ask again instead of saying "Done."
       for (let step = 0; step < MAX_STEPS; step++) {
         if (signal?.aborted) break;
         const messages: ChatMessage[] = [{ role: "system", content: systemPrompt(user, this.o.commerce.usuals(user), s, extraNote) }, ...s.messages];
@@ -295,6 +296,7 @@ export class Genie {
           messages, tools: toolsEnabled ? llmTools : [], signal,
           onText: (d) => { streamed += d; say(d); },
         });
+        if (!r.content.trim() && !r.tool_calls.length && emptyRetries < 2) { emptyRetries++; usage.prompt_tokens += r.usage.prompt_tokens; usage.completion_tokens += r.usage.completion_tokens; step--; continue; }
         usage.prompt_tokens += r.usage.prompt_tokens;
         usage.completion_tokens += r.usage.completion_tokens;
         if (streamed.trim()) stepsWithText++;

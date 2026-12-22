@@ -52,6 +52,20 @@ describe("catalog & guardrails", () => {
       assert.ok(!d.allergens.includes("peanut") && !d.allergens.includes("dairy"));
     }
   });
+  it("quantity/filler words do not break dish search (\"chicken biryani for two\")", async () => {
+    const u = await S.evalUser({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500 });
+    const plain = await S.api("/api/restaurants?q=chicken%20biryani&limit=25", { token: u.token });
+    const noisy = await S.api("/api/restaurants?q=chicken%20biryani%20for%20two&limit=25", { token: u.token });
+    assert.ok(plain.body.restaurants.length > 0);
+    assert.deepEqual(noisy.body.restaurants.map((r: any) => r.id), plain.body.restaurants.map((r: any) => r.id));
+    assert.equal(plain.body.applied.match, "partial", "Bengaluru has no biryani: must be flagged as partial, not exact");
+    const hy = await S.evalUser({ diet: "nonveg", allergens: [], city: "Hyderabad", budget: 500 });
+    const hb = await S.api("/api/restaurants?q=chicken%20biryani%20for%20two&limit=25", { token: hy.token });
+    assert.equal(hb.body.applied.match, "exact");
+    assert.ok(hb.body.restaurants[0].dishes.every((d: any) => /biryani/i.test(d.name)));
+    const nm = await S.api("/api/restaurants?q=Spice%20House%2064", { token: hy.token });
+    assert.equal(nm.body.restaurants[0].id, "R064", "digits identify a restaurant by name");
+  });
   it("filters: price, spice, ETA, veg_only, cuisine, rating", async () => {
     const u = await S.evalUser({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500 });
     const r = await S.api("/api/restaurants?cuisine=chinese&veg=true&max_price=250&min_spice=3&max_eta=45&min_rating=3&limit=25", { token: u.token });

@@ -34,11 +34,13 @@ export class GroqLLM implements LLM {
   async chat({ messages, tools, signal, onText }: LLMRequest): Promise<LLMResult> {
     if (!this.key) throw new Error("GROQ_API_KEY is not set");
     let lastErr: unknown;
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 5; attempt++) {
       try {
         return await this.once(messages, tools, signal, onText);
       } catch (e: any) {
         lastErr = e;
+        // Dropped connections (undici "fetch failed") are transient: retry with backoff like a 429.
+        if (e?.name === "TypeError" && /fetch failed/i.test(String(e.message))) { e.retryable = true; e.infra = true; e.retryAfterMs = 2000 * 2 ** attempt; }
         if (signal?.aborted || !e?.retryable) throw e;
         await sleep(e.retryAfterMs ?? 600 * 2 ** attempt);
       }
@@ -62,7 +64,8 @@ export class GroqLLM implements LLM {
       const err: any = new Error(`Groq ${res.status}: ${body.slice(0, 300)}`);
       // 429/5xx and Llama's occasional malformed tool call (400 tool_use_failed) are worth another try.
       err.fatal = res.status === 404 || res.status === 401;
-      err.retryable = res.status === 429 || res.status >= 500 || /tool_use_failed/.test(body);
+      const dailyCap = res.status === 429 && /tokens per day|\(TPD\)|requests per day|\(RPD\)/i.test(body); // retrying cannot help until the daily reset
+      err.retryable = !dailyCap && (res.status === 429 || res.status >= 500 || /tool_use_failed/.test(body));
       const ra = Number(res.headers.get("retry-after"));
       if (ra) err.retryAfterMs = Math.min(ra * 1000, 15000);
       throw err;

@@ -6,7 +6,7 @@
     "dev:api": "npm --prefix server run dev",
     "dev:web": "npm --prefix web run dev",
     "test": "npm --prefix server test",
-    "eval": "npm --prefix server run eval",
+    "eval": "npm --prefix server run eval --",
     "typecheck": "npm --prefix server run typecheck"
   }
 }
