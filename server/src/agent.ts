@@ -386,9 +386,14 @@ export class Genie {
       if (!direct && meal && !cart.items.length) {
         const budget = s.budget ?? user.budget;
         const filters = { exclude_allergens:[...s.avoid], veg_only:s.vegOnly || meal.jain || /\bveg\b/i.test(message) };
-        const search = await callTool("search_restaurants", {
+        const criteria = {
           ...filters, query:meal.query, max_price:Math.floor(budget / meal.count), limit:25,
-        }, "meal_" + turnNo);
+          min_spice:meal.min_spice, max_spice:meal.max_spice, max_eta_minutes:meal.max_eta_minutes,
+        };
+        let search = await callTool("search_restaurants", {...criteria, cuisine:meal.cuisine}, "meal_" + turnNo);
+        // Relax only cuisine, never the user's diet, exclusions, budget or delivery deadline.
+        const alternative = meal.cuisine && search.ok && !search.result.total_matches;
+        if (alternative) search = await callTool("search_restaurants", criteria, "alternative_" + turnNo);
         if (search.ok) {
           type Dish = {id:string; name:string; price:number; rating:number; jain_friendly:boolean; eta_minutes:number};
           const words = meal.query.split(" ").filter(Boolean);
@@ -396,7 +401,10 @@ export class Genie {
             .filter((d:Dish) => (!meal.jain || d.jain_friendly) && d.price * meal.count <= budget);
           const matches = (d:Dish) => words.filter(w => d.name.toLowerCase().split(/[^a-z]+/).includes(w)).length;
           const best = Math.max(0, ...options.map(matches));
-          const candidates = options.filter(d => matches(d) === best && (best > 0 || !words.length))
+          // Prefer a comparable savory staple over an unrelated dessert when changing cuisines.
+          const staples = alternative && meal.cuisine === "Chinese"
+            ? options.filter(d => /\b(rice|noodles?|biryani|pulao)\b/i.test(d.name)) : [];
+          const candidates = (staples.length ? staples : options).filter(d => matches(d) === best && (best > 0 || !words.length))
             .sort((a,b) => b.rating - a.rating || a.price - b.price).slice(0,6);
           partialMatch = best < words.length;
           let pick = candidates[0];
@@ -415,12 +423,18 @@ export class Genie {
               // A broken ranking stream can still use the highest-rated validated result.
             }
           }
-          if (pick) {
+          if (alternative && pick) {
+            const option = pick.name + " (₹" + pick.price + ")";
+            direct = hi
+              ? "Aapki preferences ke hisaab se " + meal.cuisine + " dish nahi mili. " + option + " try karein?"
+              : "No matching " + meal.cuisine + " dish meets your restrictions. Would you like " + option + " instead?";
+            asked = true;
+          } else if (pick) {
             const added = await callTool("add_to_cart", {...filters, dish_id:pick.id, quantity:meal.count}, "meal_add_" + turnNo);
             if (added.ok) await callTool("preview_order", {budget}, "meal_preview_" + turnNo);
           } else {
             direct = hi ? "Budget aur preferences ke hisaab se match nahi mila. Kuch aur dikhaun?"
-              : "I couldn’t find a matching meal within your budget. Would you like other options?";
+              : "No matching meal meets all your preferences. Would you like a different dish?";
           }
         }
       }

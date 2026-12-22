@@ -107,6 +107,31 @@ They use a scripted fake model, so they check the gating logic deterministically
 
 ## Evaluate the agent
 
+### Strict regression run · 7/7 passed
+
+All seven failures from the 33/40 run passed the unchanged strict grader. **No constraint violations were recorded.** The other 33 cases have not been rerun since these changes.
+
+| Case | Request | Verified outcome |
+|---|---|---|
+| 1 · Bengaluru | Spicy vegetarian food under ₹300 in 30 minutes, no peanuts | Genie previewed a ₹272 Mysore Masala Dosa with a 25-minute ETA before confirmation. |
+| 2 · Mumbai | Light Jain lunch | Genie previewed ₹184 Idli Sambar without asking the user to pick a dish. |
+| 10 · Hyderabad | Vegetarian Chinese food, soy allergy | Offered Paneer Biryani for ₹286. |
+| 17 · Pune | Same restrictions | Offered Jeera Rice for ₹228. |
+| 24 · Chennai | Same restrictions | Offered Paneer Biryani for ₹231. |
+| 31 · Bengaluru | Same restrictions | Offered Jeera Rice for ₹343. |
+| 38 · Mumbai | Same restrictions | Offered Veg Dum Biryani for ₹231. |
+
+The first two cases each placed one simulated order after a “yes”. No matching Chinese dishes were available in the five cities. Genie kept the vegetarian and soy exclusions, offered another cuisine and left the cart unchanged.
+
+Groq rate limits interrupted the GPT-OSS runs. This separate run used `qwen/qwen3.8-27b` for six rankings. Case 1 had a single eligible dish and needed no model call. Mean tool calls were 2.57, mean elapsed time was 1.65 seconds and p95 was 9.35 seconds, including retries. The harness recorded 1,238 tokens.
+
+To reproduce from the repository root with a Groq key, run
+
+```sh
+cd server
+node --import tsx src/eval/run.ts --fresh --model qwen/qwen3.8-27b 1 2 10 17 24 31 38
+```
+
 ### Latest full run · 33/40 passed (82.5%)
 
 The stricter grader evaluated all 40 cases from scratch on 2026-12-22 UTC at commit `792f459`. Groq `openai/gpt-oss-120b` handled 29 cases. The other 11 used local allergy or cart rules. [View all 40 results](docs/strict-eval-40.md).
