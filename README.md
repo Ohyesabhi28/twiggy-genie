@@ -107,6 +107,27 @@ They use a scripted fake model, so they check the gating logic deterministically
 
 ## Evaluate the agent
 
+<!-- eval40 -->
+### GPT-OSS 20B results (partial)
+
+Groq `openai/gpt-oss-20b` · 2026-12-22 UTC · [Per-intent report](docs/eval-40.md)
+
+| Metric | Result |
+|---|---:|
+| Cases graded | 19/40 |
+| Passed | 17/19 (89.5%) |
+| Recorded constraint violations | 0 |
+| Mean tool calls per case | 1.68 |
+| Mean / p95 latency | 9.33 s / 21.44 s |
+| Recorded tokens | 29,963 |
+| Estimated cost per case / total | $0.00014 / $0.0026 |
+
+**Incomplete.** Groq reached its daily request limit. The 21 pending cases are excluded from these figures.
+The suite reuses 13 prompts across 40 cases. A pass means the specified checks passed, including cases that call for clarification or refusal. Five empty-cart edits ran locally without a model call. Timings include short retries but exclude pauses for daily quota. Cost uses recorded usage at $0.075 input and $0.3 output per million tokens. Failed streams may omit usage.
+
+Case 3 failed when the model stream ended with an error. In case 15, Genie suggested egg fried rice when chicken biryani was unavailable. The grader expected a preview followed by a confirmed order. Both failures remain in the score.
+<!-- /eval40 -->
+
 ```bash
 npm run eval -- --dry              # scripted smoke test without an API key
 npm run eval                       # all 40 intents with Groq
