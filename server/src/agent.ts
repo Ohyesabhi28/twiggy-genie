@@ -107,6 +107,17 @@ export function coerceArgs(schema: any, args: any): any {
   return out;
 }
 
+/** The model gets terse tool definitions (they are re-sent on every step); the full text stays on the MCP server for other clients. */
+export function slimSchema(schema: any): any {
+  const props: any = {};
+  for (const [k, v] of Object.entries<any>(schema?.properties ?? {})) {
+    const { description, pattern, minimum, maximum, minLength, maxLength, exclusiveMinimum, ...rest } = v;
+    props[k] = { ...rest, ...(description ? { description: String(description).slice(0, 70) } : {}) };
+  }
+  return { type: "object", properties: props, ...(schema?.required?.length ? { required: schema.required } : {}) };
+}
+const firstSentence = (s: string) => (s.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? s).slice(0, 160);
+
 function compactForLLM(name: string, r: any): any {
   if (!r || typeof r !== "object" || r.error) return r;
   if (name === "search_restaurants") {
@@ -205,8 +216,7 @@ export class Genie {
       // place_order is deliberately NOT offered to the model; code calls it after a human "yes".
       const llmTools: ToolDef[] = [
         ...mcpTools.filter((t) => t.name !== "place_order").map((t) => {
-          const { $schema, additionalProperties, ...params } = t.inputSchema as any;
-          return { type: "function" as const, function: { name: t.name, description: t.description ?? "", parameters: params } };
+          return { type: "function" as const, function: { name: t.name, description: firstSentence(t.description ?? ""), parameters: slimSchema(t.inputSchema) } };
         }),
         {
           type: "function",

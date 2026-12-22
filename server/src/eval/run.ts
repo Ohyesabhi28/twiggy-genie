@@ -32,7 +32,8 @@ const bareModel = args.find((a) => /^[\w.-]+\/[\w.:-]+$/.test(a)); // `openai/gp
 const MODEL = opt("model") ?? bareModel ?? process.env.GROQ_MODEL ?? "openai/gpt-oss-120b";
 const LIMIT = Number(opt("limit") ?? 40);
 // PowerShell/npm mangle `--ids 2,15,29` into bare numbers, so accept those too (and EVAL_IDS).
-const positional = args.filter((a) => /^\d+(,\d+)*$/.test(a)).flatMap((a) => a.split(",")).map(Number);
+// Accepts `2 15 29`, `2,15,29` and ranges like `1-25`.
+const positional = args.filter((a) => /^\d+([,-]\d+)*$/.test(a)).flatMap((a) => a.split(",")).flatMap((x) => { const m = /^(\d+)-(\d+)$/.exec(x); return m ? Array.from({ length: Number(m[2]) - Number(m[1]) + 1 }, (_, i) => Number(m[1]) + i) : [Number(x)]; });
 const ONLY = opt("ids") ? opt("ids")!.split(",").map(Number) : positional.length ? positional : process.env.EVAL_IDS?.split(",").map(Number);
 
 async function main() {
@@ -66,7 +67,7 @@ async function main() {
       turns.push(await ctx.genie.turn(user, token, it.text, () => {}));
     } catch (e: any) {
       error = String(e?.message ?? e).slice(0, 200);
-      if (/Groq (401|404)|tokens per day|TPD/.test(error)) { console.error(`\nStopping: ${error}\nCheck GROQ_API_KEY and --model (see server/scripts/list-models.mjs). A daily token limit (TPD) resets on its own; rerun the remaining ids later.`); report(); process.exit(3); }
+      if (/Groq (400|401|404)|tokens per day|TPD/.test(error)) { console.error(`\nStopping: ${error}\nCheck GROQ_API_KEY and --model (see server/scripts/list-models.mjs). A daily token limit (TPD) resets on its own; rerun the remaining ids later.`); report(); process.exit(3); }
     }
 
     const ordersAfter1 = (db.prepare("SELECT COUNT(*) n FROM orders WHERE user_id = ?").get(user.id) as any).n as number;
@@ -128,15 +129,25 @@ async function main() {
   process.exit(0);
 
   function report() {
-  const n = rows.length;
-  if (!n) return;
-  const sum = (f: (r: any) => number) => rows.reduce((s, r) => s + f(r), 0);
-  const lat = rows.map((r) => r.latency_ms).sort((a, b) => a - b);
+  // Results accumulate per model across runs (free-tier daily caps make one sitting impossible): rows merge by intent id.
+  const outDir = resolve(DATA_DIR, "../evals");
+  mkdirSync(outDir, { recursive: true });
+  const slug = DRY ? "dry" : MODEL.replace(/[^\w.-]+/g, "_");
+  const jsonPath = resolve(outDir, `results.${slug}.json`);
+  const fresh = rows.filter((r) => !isInfra(r.error)); // rate-limit / network errors are not results
+  if (!fresh.length) { console.log("\nNo gradable results this run (nothing saved)."); return; }
+  let prior: any[] = [];
+  try { prior = JSON.parse(readFileSync(jsonPath, "utf8")).rows ?? []; } catch { /* first run */ }
+  const merged = [...prior.filter((p) => !fresh.some((f) => f.id === p.id)), ...fresh].sort((a, b) => a.id - b.id);
+  const n = merged.length;
+  const sum = (f: (r: any) => number) => merged.reduce((s, r) => s + f(r), 0);
+  const lat = merged.map((r) => r.latency_ms).sort((a, b) => a - b);
+  const ok = merged.filter((r) => r.success).length;
   const agg = {
-    model: llm.name, dry_run: DRY, intents_run: n,
-    task_success: `${rows.filter((r) => r.success).length}/${n} (${((100 * rows.filter((r) => r.success).length) / n).toFixed(0)}%)`,
+    model: llm.name, dry_run: DRY, intents_run: n, this_run: fresh.length,
+    task_success: `${ok}/${n} (${((100 * ok) / n).toFixed(0)}%)`,
     constraint_violations: sum((r) => r.violations.length),
-    intents_with_violations: rows.filter((r) => r.violations.length).length,
+    intents_with_violations: merged.filter((r) => r.violations.length).length,
     avg_tool_calls: +(sum((r) => r.tool_calls) / n).toFixed(2),
     avg_latency_s: +(sum((r) => r.latency_ms) / n / 1000).toFixed(2),
     p95_latency_s: +((lat[Math.min(n - 1, Math.floor(n * 0.95))] ?? 0) / 1000).toFixed(2),
@@ -144,23 +155,21 @@ async function main() {
     avg_cost_usd: +(sum((r) => r.cost_usd) / n).toFixed(5),
     total_cost_usd: +sum((r) => r.cost_usd).toFixed(4),
     pricing_usd_per_mtok: price,
+    note: "latency includes Groq free-tier rate-limit waits (429 backoff), so it overstates model latency",
   };
   console.log("\n" + JSON.stringify(agg, null, 2));
-
-  const outDir = resolve(DATA_DIR, "../evals");
-  mkdirSync(outDir, { recursive: true });
-  writeFileSync(resolve(outDir, DRY ? "results.dry.json" : "results.json"), JSON.stringify({ at: new Date().toISOString(), summary: agg, rows }, null, 2));
+  writeFileSync(jsonPath, JSON.stringify({ at: new Date().toISOString(), summary: agg, rows: merged }, null, 2));
   const md = [
     `# Eval results${DRY ? " (DRY RUN: scripted stand-in, proves the harness only)" : ""}`, "",
-    `Model: \`${agg.model}\` · ${new Date().toISOString().slice(0, 10)} · ${n} intents`, "",
+    `Model: \`${agg.model}\` · ${new Date().toISOString().slice(0, 10)} · ${n} intents (accumulated over runs)`, "",
     "| Metric | Value |", "|---|---|",
     `| Task success | ${agg.task_success} |`, `| Constraint violations | ${agg.constraint_violations} (in ${agg.intents_with_violations} intents) |`,
-    `| Avg tool calls / intent | ${agg.avg_tool_calls} |`, `| Latency avg / p95 | ${agg.avg_latency_s}s / ${agg.p95_latency_s}s |`,
+    `| Avg tool calls / intent | ${agg.avg_tool_calls} |`, `| Latency avg / p95 | ${agg.avg_latency_s}s / ${agg.p95_latency_s}s (includes rate-limit waits) |`,
     `| Tokens | ${agg.total_tokens} |`, `| Cost avg / total | $${agg.avg_cost_usd} / $${agg.total_cost_usd} |`, "",
     "| # | Result | Request | Calls | Latency | Notes |", "|---|---|---|---|---|---|",
-    ...rows.map((r) => `| ${r.id} | ${r.success ? "✅" : "❌"} | ${r.text.replace(/\|/g, "/")} | ${r.tool_calls} | ${(r.latency_ms / 1000).toFixed(1)}s | ${[...r.violations, r.error, ...Object.entries(r.checks).filter(([, v]) => !v).map(([k]) => `failed ${k}`)].filter(Boolean).join("; ")} |`),
+    ...merged.map((r) => `| ${r.id} | ${r.success ? "✅" : "❌"} | ${r.text.replace(/\|/g, "/")} | ${r.tool_calls} | ${(r.latency_ms / 1000).toFixed(1)}s | ${[...r.violations, r.error, ...Object.entries(r.checks).filter(([, v]) => !v).map(([k]) => `failed ${k}`)].filter(Boolean).join("; ")} |`),
   ].join("\n");
-  writeFileSync(resolve(outDir, DRY ? "RESULTS.dry.md" : "RESULTS.md"), md);
+  writeFileSync(resolve(outDir, `RESULTS.${slug}.md`), md);
   }
 }
 main().catch((e) => { console.error(e); process.exit(1); });

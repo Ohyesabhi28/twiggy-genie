@@ -12,3 +12,5 @@ server/evals/*.dry.*
 *.tsbuildinfo
 server/evals/results.json
 server/evals/RESULTS.md
+server/evals/results.*.json
+server/evals/RESULTS.*.md
