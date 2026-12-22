@@ -267,6 +267,12 @@ export class Commerce {
 
   /* ───────────────────── preview → place ───────────────────── */
 
+  canResumePreview(user: User, id: string) {
+    const row = this.db.prepare("SELECT cart_hash FROM confirmations WHERE id=? AND user_id=? AND used_at IS NULL AND expires_at>?")
+      .get(id, user.id, now()) as { cart_hash: string } | undefined;
+    return !!row && row.cart_hash === this.cartHash(user.id);
+  }
+
   /** Re-validates everything against the CURRENT profile, then mints a single-use, expiring, cart-bound confirmation id. */
   previewOrder(user: User, opts: { budget?: number } = {}) {
     const cart = this.viewCart(user);

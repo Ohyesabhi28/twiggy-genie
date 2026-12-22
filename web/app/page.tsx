@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
+import { useVoice } from "./useVoice";
+
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787";
 const STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"] as const;
 const STAGE_LABEL: Record<string, string> = { PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing", OUT_FOR_DELIVERY: "On the way", DELIVERED: "Delivered", CANCELLED: "Cancelled" };
@@ -15,12 +17,13 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 async function api(path: string, token?: string, body?: unknown, method?: string) {
   const r = await fetch(API + path, {
+    signal: AbortSignal.timeout(15_000),
     method: method ?? (body ? "POST" : "GET"),
     headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j?.error?.message ?? `Request failed (${r.status})`);
+  if (!r.ok) throw Object.assign(new Error(j?.error?.message ?? `Request failed (${r.status})`), { status: r.status });
   return j;
 }
 
@@ -38,7 +41,7 @@ async function readSSE(res: Response, onEvent: (e: any) => void) {
       const chunk = buf.slice(0, i);
       buf = buf.slice(i + 2);
       const line = chunk.split("\n").find((l) => l.startsWith("data:"));
-      if (line) { try { onEvent(JSON.parse(line.slice(5))); } catch { /* ignore */ } }
+      if (line) onEvent(JSON.parse(line.slice(5)));
     }
   }
 }
@@ -46,17 +49,19 @@ async function readSSE(res: Response, onEvent: (e: any) => void) {
 export default function Home() {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const t = localStorage.getItem("twiggy_token");
     if (!t) return setReady(true);
-    api("/api/me", t).then((r) => { setToken(t); setUser(r.user); }).catch(() => localStorage.removeItem("twiggy_token")).finally(() => setReady(true));
+    api("/api/me", t).then((r) => { setToken(t); setUser(r.user); }).catch(e => { if (e.status === 401) localStorage.removeItem("twiggy_token"); else setFailed(true); }).finally(() => setReady(true));
   }, []);
 
   const onAuth = (t: string, u: User) => { localStorage.setItem("twiggy_token", t); setToken(t); setUser(u); };
   const logout = () => { localStorage.removeItem("twiggy_token"); setToken(null); setUser(null); };
 
+  if (failed) return <main className="center"><div>Couldn’t reach Genie. <button className="ghost" onClick={() => location.reload()}>Retry</button></div></main>;
   if (!ready) return <main className="center"><div className="spinner" /></main>;
   if (!token || !user) return <AuthScreen onAuth={onAuth} />;
   return <Chat token={token} user={user} setUser={setUser} logout={logout} />;
@@ -143,14 +148,32 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
   const [usuals, setUsuals] = useState<{ restaurant: string }[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [awaitingYes, setAwaitingYes] = useState(false);
+  const [expires, setExpires] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [offline, setOffline] = useState(false);
+  const [language, setLanguage] = useState("auto");
+  const hi = language === "hinglish";
+  const voice = useVoice(hi, setInput);
+  const locked = busy || !loaded || voice.listening;
+  const latest = [...msgs].reverse().find(m => m.role === "assistant" && !m.streaming && m.text)?.text;
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!expires) return;
+    const timer = setTimeout(() => setExpires(""), Math.max(0, Date.parse(expires) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [expires]);
   const idRef = useRef(1);
   const endRef = useRef<HTMLDivElement>(null);
   const lastStatus = useRef<Record<string, string>>({});
 
   const upsertOrder = useCallback((o: any, announce: boolean) => {
-    setOrders((p) => ({ ...p, [o.order_id]: o }));
     const prev = lastStatus.current[o.order_id];
+    if (prev && prev !== o.status && (prev === "CANCELLED" || prev === "DELIVERED" ||
+        (o.status !== "CANCELLED" && STAGES.indexOf(o.status) < STAGES.indexOf(prev as typeof STAGES[number])))) return;
+    setOrders((p) => ({ ...p, [o.order_id]: o }));
     lastStatus.current[o.order_id] = o.status;
     if (announce && prev && prev !== o.status) {
       const icon: Record<string, string> = { ACCEPTED: "✓", PREPARING: "👨‍🍳", OUT_FOR_DELIVERY: "🛵", DELIVERED: "🎉", CANCELLED: "✖️" };
@@ -158,68 +181,131 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
     }
   }, []);
 
-  // initial load: history, cart, orders, usuals
   useEffect(() => {
-    (async () => {
-      const [h, c, o] = await Promise.all([api("/api/chat/history", token), api("/api/cart", token), api("/api/orders", token)]);
-      setMsgs(h.messages.map((m: any) => ({ id: idRef.current++, role: m.role, text: m.text, tools: [] })));
-      setUsuals(h.usuals ?? []); setCart(c);
-      for (const ord of o.orders) { lastStatus.current[ord.order_id] = ord.status; }
-      setOrders(Object.fromEntries(o.orders.map((x: any) => [x.order_id, x])));
-    })().catch(() => {});
-  }, [token]);
+    let stale = false;
+    setLoadFailed(false);
+    Promise.all([api("/api/chat/history", token), api("/api/cart", token), api("/api/orders", token)])
+      .then(([h, c, o]) => {
+        if (stale) return;
+        const history: Msg[] = h.messages.map((m: Msg) => ({ ...m, id: idRef.current++, tools: [] }));
+        if (h.preview && Date.parse(h.preview.expires_at) > Date.now()) {
+          history.push({ id: idRef.current++, role: "assistant", text: "", tools: [], preview: h.preview });
+          setExpires(h.preview.expires_at);
+        }
+        setMsgs(history);
+        setUsuals(h.usuals ?? []);
+        setCart(c);
+        for (const ord of o.orders) upsertOrder(ord, false);
+        setLoaded(true);
+      }).catch(() => { if (!stale) setLoadFailed(true); });
+    return () => { stale = true; };
+  }, [token, retry, upsertOrder]);
 
-  // G3: live order updates pushed over SSE
+  // The hello snapshot catches changes that occurred while the stream was disconnected.
   useEffect(() => {
+    if (!loaded) return;
     const ac = new AbortController();
-    (async () => {
+    let timer: ReturnType<typeof setTimeout>;
+    let delay = 1000;
+    async function connect() {
       try {
         const res = await fetch(API + "/api/events", { headers: { authorization: `Bearer ${token}` }, signal: ac.signal });
-        await readSSE(res, (e) => { if (e.type === "order_update") upsertOrder(e.order, true); });
-      } catch { /* aborted or offline */ }
-    })();
-    return () => ac.abort();
-  }, [token, upsertOrder]);
+        if (!res.ok || !res.body) throw new Error("Updates unavailable");
+        await readSSE(res, e => {
+          if (ac.signal.aborted) return;
+          setOffline(false);
+          if (e.type === "hello") for (const order of e.orders ?? []) upsertOrder(order, true);
+          if (e.type === "order_update") { delay = 1000; upsertOrder(e.order, true); }
+        });
+      } catch { /* Retry below unless the component unmounted. */ }
+      if (!ac.signal.aborted) {
+        setOffline(true);
+        timer = setTimeout(connect, delay);
+        delay = Math.min(30000, delay * 2);
+      }
+    }
+    connect();
+    return () => { clearTimeout(timer); ac.abort(); };
+  }, [loaded, token, upsertOrder]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs]);
+  useEffect(() => { endRef.current?.scrollIntoView({ block: "nearest" }); }, [msgs]);
 
-  const patchLast = (fn: (m: Msg) => Msg) => setMsgs((all) => { const c = [...all]; const i = c.length - 1; c[i] = fn(c[i]); return c; });
-
-  const send = useCallback(async (text: string) => {
+  async function send(text: string) {
     const t = text.trim();
-    if (!t || busy) return;
-    setBusy(true); setInput(""); setAwaitingYes(false);
-    setMsgs((m) => [...m, { id: idRef.current++, role: "user", text: t, tools: [] }, { id: idRef.current++, role: "assistant", text: "", tools: [], streaming: true }]);
+    if (!t || locked || request.current) return;
+    voice.silence();
+    voice.setNotice("");
+    const ac = new AbortController();
+    request.current = ac;
+    setBusy(true); setInput(""); setExpires("");
+    const userId = idRef.current++;
+    const replyId = idRef.current++;
+    const patch = (fn: (m: Msg) => Msg) => setMsgs(all => all.map(m => m.id === replyId ? fn(m) : m));
+    setMsgs(m => [...m, { id: userId, role: "user", text: t, tools: [] }, { id: replyId, role: "assistant", text: "", tools: [], streaming: true }]);
+    let complete = false;
+    let started = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const watch = () => {
+      clearTimeout(timeout);
+      timeout = setTimeout(() => ac.abort(), 90000);
+    };
+    watch();
     try {
-      const res = await fetch(API + "/api/chat", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ message: t }) });
+      const res = await fetch(API + "/api/chat", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ message: t, language }), signal: ac.signal,
+      });
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error?.message ?? "Chat failed");
-      await readSSE(res, (e) => {
+      let failure = "";
+      await readSSE(res, e => {
+        watch();
         switch (e.type) {
-          case "text": patchLast((m) => ({ ...m, text: m.text + e.delta })); break;
-          case "tool_call": patchLast((m) => ({ ...m, tools: [...m.tools, { id: e.id, name: e.name, args: e.args }] })); break;
-          case "tool_result": patchLast((m) => ({ ...m, tools: m.tools.map((x) => (x.id === e.id ? { ...x, ok: e.ok, summary: e.summary, result: e.result } : x)) })); break;
+          case "text": patch(m => ({ ...m, text: m.text + e.delta })); break;
+          case "tool_call": started = true; patch(m => ({ ...m, tools: [...m.tools, { id: e.id, name: e.name, args: e.args }] })); break;
+          case "tool_result": patch(m => ({ ...m, tools: m.tools.map(x => x.id === e.id ? { ...x, ok: e.ok, summary: e.summary, result: e.result } : x) })); break;
           case "cart": setCart(e.cart); break;
-          case "preview": patchLast((m) => ({ ...m, preview: e.preview })); setAwaitingYes(true); break;
-          case "order": patchLast((m) => ({ ...m, order: e.order })); upsertOrder(e.order, false); setAwaitingYes(false); break;
-          case "error": patchLast((m) => ({ ...m, text: (m.text ? m.text + "\n\n" : "") + `⚠ ${e.message}` })); break;
+          case "preview": patch(m => ({ ...m, preview: e.preview })); break;
+          case "order": patch(m => ({ ...m, order: e.order })); upsertOrder(e.order, false); break;
+          case "error": failure = e.message; break;
+          case "done": complete = true; setExpires(e.previewExpires ?? ""); break;
         }
       });
+      if (!complete) throw new Error(failure || (hi ? "Connection toot gaya." : "The reply was interrupted."));
     } catch (e: any) {
-      patchLast((m) => ({ ...m, text: `⚠ ${e.message}` }));
+      // Never automatically replay a message that may have changed the cart or placed an order.
+      const note = hi ? "Cart aur orders check karke hi dobara bhejein." : "Check your cart and orders before resending.";
+      patch(m => ({ ...m, text: [m.text, `⚠ ${e.message} ${note}`].filter(Boolean).join("\n\n"),
+        tools: m.tools.map(x => x.ok === undefined ? { ...x, ok: false, summary: "Interrupted" } : x) }));
+      if (!started) setInput(t);
+      api("/api/cart", token).then(setCart).catch(() => {});
+      api("/api/orders", token).then(r => r.orders.forEach((o: any) => upsertOrder(o, false))).catch(() => {});
     } finally {
-      patchLast((m) => ({ ...m, streaming: false }));
+      clearTimeout(timeout);
+      request.current = null;
+      patch(m => ({ ...m, streaming: false }));
       setBusy(false);
     }
-  }, [busy, token, upsertOrder]);
+  }
 
-  const reset = async () => { await api("/api/chat", token, undefined, "DELETE"); await api("/api/cart", token, undefined, "DELETE"); setMsgs([]); setCart(null); setAwaitingYes(false); api("/api/cart", token).then(setCart); };
+  async function reset() {
+    voice.silence();
+    setBusy(true);
+    try {
+      await api("/api/chat", token, undefined, "DELETE");
+      setMsgs([]); setExpires(""); setInput("");
+      await api("/api/cart", token, undefined, "DELETE");
+      setCart(null); voice.setNotice("");
+    } catch { voice.setNotice("Couldn’t finish resetting. Check your cart and try again."); }
+    finally { setBusy(false); }
+  }
   const cancel = async (id: string) => { try { await api(`/api/orders/${id}/cancel`, token, {}); } catch (e: any) { setMsgs((m) => [...m, { id: idRef.current++, role: "event", text: `⚠ ${e.message}`, tools: [] }]); } };
 
   const suggestions = useMemo(() => {
     const s = ["Order something spicy under ₹300 that arrives in 30 minutes", "Get me a light lunch", "A dessert under ₹150"];
+    if (hi) s.splice(0, s.length, "₹300 ke andar kuch teekha chahiye, 30 minute mein", "Halka lunch dikhao", "₹150 tak kuch meetha");
     if (usuals[0]) s.unshift(`My usual from ${usuals[0].restaurant}`);
     return s;
-  }, [usuals]);
+  }, [usuals, hi]);
   const orderList = Object.values(orders).sort((a: any, b: any) => (a.placed_at < b.placed_at ? 1 : -1));
 
   return (
@@ -228,31 +314,56 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
         <Brand />
         <span className="muted profile">{user.name} · {user.city} · {user.diet} · {user.allergens.length ? `avoids ${user.allergens.join(", ")}` : "no allergens"} · budget {inr(user.budget)}</span>
         <span className="grow" />
-        <button className="ghost" disabled={busy} onClick={reset}>+ New chat</button>
+        <button className="ghost" disabled={locked} onClick={reset}>+ New chat</button>
         <button className="ghost" onClick={logout}>Log out</button>
       </header>
 
       <section className="chat">
         <div className="scroll">
-          {msgs.length === 0 && (
+          {loadFailed && <div role="alert">Couldn’t load chat. <button className="ghost" onClick={() => setRetry(n => n + 1)}>Retry</button></div>}
+          {!loaded && !loadFailed && <div role="status">Loading chat…</div>}
+          {loaded && msgs.length === 0 && (
             <div className="empty">
-              <div className="banner"><h2>What are we eating?</h2>
-              <p className="muted">Tell me what sounds good. I’ll show you the order before you confirm.</p></div>
-              <div className="chips">{suggestions.map((s) => <button key={s} className="chip" onClick={() => send(s)}>{s}<span aria-hidden="true">↗</span></button>)}</div>
+              <div className="banner"><h2>{hi ? "Kya khayenge?" : "What are we eating?"}</h2>
+              <p className="muted">{hi ? "Apni pasand batao. Order karne se pehle main preview dikhaunga." : "Tell me what sounds good. I’ll show you the order before you confirm."}</p></div>
+              <div className="chips">{suggestions.map((s) => <button key={s} disabled={locked} className="chip" onClick={() => send(s)}>{s}<span aria-hidden="true">↗</span></button>)}</div>
             </div>
           )}
           {msgs.map((m) => <Bubble key={m.id} m={m} />)}
           <div ref={endRef} />
         </div>
-        {awaitingYes && !busy && (
+        {expires && !locked && (
           <div className="quick">
-            <button className="primary" onClick={() => send("yes")}>Yes, place it</button>
-            <button className="ghost" onClick={() => setInput("Make it ")}>Change something</button>
+            <button className="primary" onClick={() => send(hi ? "haan" : "yes")}>{hi ? "Haan, order karo" : "Yes, place it"}</button>
+            <button className="ghost" onClick={() => setInput(hi ? "Isko " : "Make it ")}>{hi ? "Badalna hai" : "Change something"}</button>
           </div>
         )}
-        <form className="composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
-          <input value={input} onChange={(e) => setInput(e.target.value)} aria-label="Message Genie" placeholder="Tell Genie what you want…" disabled={busy} />
-          <button className="primary" disabled={busy || !input.trim()}>{busy ? "…" : "Send"}</button>
+        {offline && <div className="notice" role="status">Reconnecting to order updates…</div>}
+        <div className="speech">
+          <select aria-label="Chat language" value={language} disabled={locked} onChange={e => { voice.silence(); setLanguage(e.target.value); }}>
+            <option value="auto">Auto · EN / HI</option>
+            <option value="english">English</option>
+            <option value="hinglish">Hinglish</option>
+          </select>
+          {voice.canSpeak && latest && <button className="ghost" disabled={locked} onClick={() => voice.read(latest)}>
+            {voice.speaking ? "Stop audio" : hi ? "Jawab suno" : "Read aloud"}
+          </button>}
+        </div>
+        {(voice.listening || voice.notice) && <div className="notice" role="status">
+          {voice.listening ? (hi ? "Sun raha hoon…" : "Listening…") : voice.notice}
+        </div>}
+        <form className="composer" onSubmit={e => { e.preventDefault(); send(input); }}>
+          <input value={input} onChange={e => { voice.setNotice(""); setInput(e.target.value); }} aria-label="Message Genie"
+            placeholder={hi ? "Genie ko batao…" : "Tell Genie what you want…"} disabled={locked} />
+          <button type="button" className="mic" disabled={busy || !loaded} aria-pressed={voice.listening}
+            aria-label={voice.listening ? "Stop listening" : "Dictate message"} title="Dictate a message for review"
+            onClick={() => voice.dictate(input)}>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              {voice.listening ? <rect fill="currentColor" x="6" y="6" width="12" height="12" rx="2"/> :
+                <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
+            </svg>
+          </button>
+          <button className="primary" disabled={locked || !input.trim()}>{busy ? "…" : hi ? "Bhejo" : "Send"}</button>
         </form>
       </section>
 

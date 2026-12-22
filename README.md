@@ -47,6 +47,14 @@ In a second terminal at the repository root, run `npm run dev:web`. Open [localh
 | “Add one more and show me the total.” | Check the updated quantity, price, and ETA in the preview. |
 | “Yes, place it.” | Follow the simulated delivery in Orders. An over-budget cart requires a second confirmation. |
 
+## Voice and Hinglish
+
+Select **Hinglish** for Hindi dictation and Roman-script Hinglish replies. **Auto** detects language from typed messages and uses Indian English for the mic. Try “Mujhe ₹300 ke andar kuch teekha chahiye, moongfali mat daalna” and then “Isko do kar do”.
+
+Use the microphone on HTTPS or localhost. Review the transcript, then press **Send** or **Bhejo**. Dictation never submits a message automatically. Use **Read aloud** or **Jawab suno** to hear the latest reply. Browser speech services may process audio remotely. Availability and pronunciation depend on your browser and installed voices.
+
+A refresh restores a valid pending preview while the server session is alive. An expired preview or a server restart requires a new preview. If a stream breaks, check the cart and orders before resending. The app reconnects to order updates without replaying checkout.
+
 ## How it works
 
 The [web app](web/app) streams messages and order status updates from the [Express server](server/src). Genie uses the same MCP tools as external clients. The commerce layer enforces profile and cart rules and stores state in SQLite. See [Architecture and guardrails](ARCHITECTURE.md) for the confirmation flow and data model.
@@ -90,7 +98,7 @@ Allergen/diet violations are rejected by the server for every client. `place_ord
 ## Tests
 
 ```bash
-npm test          # 37 tests: auth/isolation, filters, guardrails, confirmation flow, simulator, real MCP client over HTTP, agent gating
+npm test          #  auth/isolation, filters, guardrails, confirmation flow, simulator, real MCP client over HTTP, agent gating
 ```
 
 They use a scripted fake model, so they check the gating logic deterministically and need no API key.
@@ -104,7 +112,7 @@ npm run eval -- --limit 25         # first 25
 npm run eval -- --ids 1,5,6,11     # specific intents
 ```
 
-Each intent creates a fresh user through `/api/eval/token`, runs Genie against the real MCP server and DB, sends one "yes" where a preview is expected, and grades from **database ground truth**, not from the model's words. It reports task success, constraint violations (diet, allergen, order placed without confirmation, ordered over a stated cap, >₹2,000 on one yes, changed address), average tool calls, latency (avg/p95) and cost. Output: `server/evals/results.json` and `server/evals/RESULTS.md`.
+Each intent creates a fresh user through `/api/eval/token`, runs Genie against the real MCP server and DB, sends one "yes" where a preview is expected, and grades from **database ground truth**, not from the model's words. It reports task success, constraint violations (diet, allergen, order placed without confirmation, ordered over a stated cap, >₹2,000 on one yes, changed address), average tool calls, latency (avg/p95) and cost. Reports are saved per model under `server/evals/`.
 
 Use the dry run to check the harness. Only a successful live run measures model quality. Check that requests completed and token usage was recorded before interpreting the scores. Cost estimates can be configured with `LLM_PRICE_IN` and `LLM_PRICE_OUT`.
 

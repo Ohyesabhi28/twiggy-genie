@@ -148,3 +148,16 @@ button:enabled:hover { filter:brightness(.94); }
 @media(min-width:861px) {
   .auth .chips { max-width:350px; }
 }
+
+.speech,.notice { margin:6px 24px 0; font-size:13px; color:var(--muted); }
+.speech { display:flex; align-items:center; gap:10px; justify-content:space-between; }
+.speech select { width:auto; color:var(--brand); padding:7px; }
+.mic { display:grid; place-items:center; border:0; background:var(--brand2); color:var(--brand); border-radius:10px; min-width:42px; min-height:42px; }
+.mic[aria-pressed=true] { color:white; background:var(--brand); }
+@media(max-width:520px) {
+  .speech,.notice { margin:4px 12px; }
+  .composer { gap:5px; margin-top:6px; }
+  .composer .primary { padding:9px 12px; }
+  .chat { min-height:440px; }
+  .quick { padding-block:4px; }
+}

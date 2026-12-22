@@ -173,9 +173,11 @@ describe("Genie agent gating", () => {
       const r1 = await g("order some food");
       assert.ok(r1.previewShown);
       assert.match(r1.text, /₹2000|₹2,000|above/i);
+      const beforeAck = S.llm.calls.length;
       const r2 = await g("yes");
       assert.ok(!r2.orderPlaced, "first yes must only trigger the extra warning");
-      assert.equal(S.llm.calls.at(-1).tools.length, 0, "no tools during the re-ask");
+      assert.equal(S.llm.calls.length, beforeAck, "no model request during re-ask");
+      assert.equal(r2.toolLog.length, 0);
       const r3 = await g("yes, confirm");
       assert.ok(r3.orderPlaced);
     }, { diet: "nonveg", allergens: [], city: "Bengaluru", budget: 5000 });
@@ -201,6 +203,48 @@ describe("Genie agent gating", () => {
       assert.deepEqual(call.args.exclude_allergens, ["peanut"]);
       assert.equal(call.args.max_price, 150);
       assert.equal(call.result.applied.extra_excluded_allergens[0], "peanut");
+    });
+  });
+
+  it("understands Hinglish constraints and rejects edits as confirmations", () => {
+    assert.equal(extractBudget("₹३०० के अंदर"), 300);
+    assert.equal(extractBudget("250 rupaye tak"), 250);
+    assert.equal(extractBudget("within 300 minutes"), undefined);
+    assert.deepEqual(extractAllergens("moongfali aur doodh mat daalna").sort(), ["dairy", "peanut"]);
+    assert.deepEqual(extractAllergens("मुझे मूंगफली से एलर्जी है"), ["peanut"]);
+    assert.ok(wantsVegOnly("sirf veg chahiye"));
+    for (const yes of ["हाँ कर दो", "haan ji", "haan order karo"]) assert.ok(isAffirmative(yes));
+    for (const no of ["haan?", "haan par do kar do", "हाँ लेकिन बदल दो", "nahi"]) assert.ok(!isAffirmative(no));
+  });
+
+  it("restores previews and confirms in Hinglish without another model call", async () => {
+    let id = "";
+    await run(planner(() => id), async (g, S) => {
+      id = pick(S).id;
+      const first = await g("mujhe food chahiye");
+      assert.match(first.text, /Order kar doon/);
+      assert.equal(S.llm.calls.length, 2);
+      const history = () => S.api("/api/chat/history", { token: S.token });
+      assert.equal((await history()).body.preview.items[0].dish_id, id);
+      const placed = await g("हाँ");
+      assert.ok(placed.orderPlaced);
+      assert.match(placed.text, /place ho gaya/);
+      assert.equal(S.llm.calls.length, 2);
+      assert.equal((await history()).body.preview, undefined);
+    });
+  });
+
+  it("does not restore stale or expired previews", async () => {
+    let id = "";
+    await run(planner(() => id), async (g, S) => {
+      id = pick(S).id;
+      await g("food");
+      S.commerce.clearCart(S.user);
+      assert.equal(S.genie.resumePreview(S.user), undefined);
+      await g("food");
+      S.db.prepare("UPDATE confirmations SET expires_at=0").run();
+      assert.equal(S.genie.resumePreview(S.user), undefined);
+      assert.ok(!(await g("yes")).orderPlaced);
     });
   });
 

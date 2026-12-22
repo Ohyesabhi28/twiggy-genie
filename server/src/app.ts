@@ -100,7 +100,7 @@ export function createApp(opts: { db?: DB; llm?: LLM; mcpUrl?: () => string; tic
   app.get("/api/events", requireUser, (req, res) => {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
     const send = (e: unknown) => res.write(`data: ${JSON.stringify(e)}\n\n`);
-    send({ type: "hello" });
+    send({ type: "hello", orders: commerce.listOrders(req.user!) });
     const on = (e: unknown) => send(e);
     bus.on(req.user!.id, on);
     const ping = setInterval(() => res.write(": ping\n\n"), 20_000);
@@ -116,14 +116,14 @@ export function createApp(opts: { db?: DB; llm?: LLM; mcpUrl?: () => string; tic
     res.on("close", () => ac.abort());
     const emit = (e: unknown) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`); };
     try {
-      await genie.turn(req.user!, req.token!, message, emit, ac.signal);
+      await genie.turn(req.user!, req.token!, message, emit, ac.signal, req.body?.language);
     } catch (e: any) {
       emit({ type: "error", message: e instanceof TwiggyError ? e.message : "Genie hit a problem. Please try again." });
       if (!(e instanceof TwiggyError)) console.error("[chat]", e);
     }
     res.end();
   });
-  app.get("/api/chat/history", requireUser, (req, res) => res.json({ messages: genie.history(req.user!.id), usuals: commerce.usuals(req.user!) }));
+  app.get("/api/chat/history", requireUser, (req, res) => res.json({ messages: genie.history(req.user!.id), preview: genie.resumePreview(req.user!), usuals: commerce.usuals(req.user!) }));
   app.delete("/api/chat", requireUser, (req, res) => { genie.reset(req.user!.id); res.json({ ok: true }); });
 
   /* ── MCP (Streamable HTTP, stateless, bearer auth per user) ── */

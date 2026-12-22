@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 /** Minimal OpenAI-compatible chat interface. Groq implements it; tests plug in a scripted fake. */
 
 export interface ToolCall { id: string; type: "function"; function: { name: string; arguments: string } }
@@ -23,7 +24,7 @@ export function priceFor(model: string): { in: number; out: number } {
   return { in: 0.59, out: 0.79 };
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 
 export class GroqLLM implements LLM {
   name: string;
@@ -34,15 +35,18 @@ export class GroqLLM implements LLM {
   async chat({ messages, tools, signal, onText }: LLMRequest): Promise<LLMResult> {
     if (!this.key) throw new Error("GROQ_API_KEY is not set");
     let lastErr: unknown;
+    let streamed = false;
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
-        return await this.once(messages, tools, signal, onText);
+        const timeout = AbortSignal.timeout(45_000);
+        return await this.once(messages, tools, signal ? AbortSignal.any([signal, timeout]) : timeout,
+          delta => { streamed = true; onText?.(delta); });
       } catch (e: any) {
         lastErr = e;
         // Dropped connections (undici "fetch failed") are transient: retry with backoff like a 429.
         if (e?.name === "TypeError" && /fetch failed/i.test(String(e.message))) { e.retryable = true; e.infra = true; e.retryAfterMs = 2000 * 2 ** attempt; }
-        if (signal?.aborted || !e?.retryable) throw e;
-        await sleep(e.retryAfterMs ?? 600 * 2 ** attempt);
+        if (signal?.aborted || streamed || attempt === 4 || !e?.retryable) throw e;
+        await sleep(e.retryAfterMs ?? 600 * 2 ** attempt, undefined, { signal });
       }
     }
     throw lastErr;
@@ -71,6 +75,7 @@ export class GroqLLM implements LLM {
       throw err;
     }
 
+    let complete = false;
     let content = "";
     const calls = new Map<number, ToolCall>();
     let usage: Usage = { prompt_tokens: 0, completion_tokens: 0 };
@@ -87,9 +92,11 @@ export class GroqLLM implements LLM {
         buf = buf.slice(nl + 1);
         if (!line.startsWith("data:")) continue;
         const data = line.slice(5).trim();
-        if (data === "[DONE]") continue;
+        if (data === "[DONE]") { complete = true; continue; }
         let j: any;
         try { j = JSON.parse(data); } catch { continue; }
+        if (j.error) throw new Error("The model stream failed");
+        if (j.choices?.[0]?.finish_reason) complete = true;
         const u = j.usage ?? j.x_groq?.usage;
         if (u) usage = { prompt_tokens: u.prompt_tokens ?? 0, completion_tokens: u.completion_tokens ?? 0 };
         const delta = j.choices?.[0]?.delta;
@@ -104,6 +111,7 @@ export class GroqLLM implements LLM {
         }
       }
     }
+    if (!complete) throw new Error("Incomplete model stream");
     const tool_calls = [...calls.values()].filter((c) => c.function.name).map((c, i) => ({ ...c, id: c.id || `call_${Date.now()}_${i}` }));
     return { content, tool_calls, usage };
   }
