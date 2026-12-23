@@ -101,14 +101,22 @@ function AuthScreen({ onAuth }: { onAuth: (t: string, u: User) => void }) {
 
   const profile = (
     <>
-      <div className="row">
-        <label>City<select value={f.city} onChange={(e) => set("city", e.target.value)}>{CITIES.map((c) => <option key={c}>{c}</option>)}</select></label>
-        <label>Diet<select value={f.diet} onChange={(e) => set("diet", e.target.value)}>
-          <option value="veg">Vegetarian</option><option value="eggetarian">Eggetarian</option><option value="jain">Jain</option><option value="nonveg">Non-veg</option></select></label>
-        <label>Budget (₹)<input type="number" min={50} value={f.budget} onChange={(e) => set("budget", Number(e.target.value))} /></label>
+      <div className="places">
+        <label>City<span className="choice">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <select value={f.city} onChange={(e) => set("city", e.target.value)}>{CITIES.map((c) => <option key={c}>{c}</option>)}</select></span></label>
+        <label>Diet<span className="choice">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M3 3v6h3V3M4.5 9v12M21 21V3q-4 4-3 10h3"/></svg>
+          <select value={f.diet} onChange={(e) => set("diet", e.target.value)}>
+          <option value="veg">Vegetarian</option><option value="eggetarian">Eggetarian</option><option value="jain">Jain</option><option value="nonveg">Non-veg</option></select></span></label>
       </div>
-      <div className="chips"><strong>Allergens to avoid <small>(optional)</small></strong>{ALLERGENS.map((a) => (
-        <button type="button" key={a} aria-pressed={f.allergens.includes(a)} className={`chip ${f.allergens.includes(a) ? "on" : ""}`} onClick={() => toggleAllergen(a)}>{f.allergens.includes(a) && "✓ "}{a.replace("_", " ")}</button>))}</div>
+      <div className="budget">
+        <label htmlFor="budget">Budget per order</label>
+        <span className="amount"><span aria-hidden="true">₹</span><input id="budget" type="number" min={50} required value={f.budget || ""} onChange={(e) => set("budget", Number(e.target.value))} /></span>
+        {[300, 500, 800].map(price => <button key={price} type="button" aria-pressed={f.budget === price} onClick={() => set("budget", price)}>₹{price}</button>)}
+      </div>
+      <div className="chips" role="group" aria-labelledby="avoid"><strong id="avoid">Allergens to avoid <small>Optional</small></strong>{ALLERGENS.map((a) => (
+        <button type="button" key={a} aria-pressed={f.allergens.includes(a)} className="chip" onClick={() => toggleAllergen(a)}><span aria-hidden="true">{f.allergens.includes(a) ? "✓" : "+"}</span>{a.replace("_", " ")}</button>))}</div>
     </>
   );
 

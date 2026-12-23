@@ -9,7 +9,8 @@ label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(
 .row { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
 .tabs { display:flex; background:var(--bg); padding:4px; border-radius:12px; gap:4px; }
 .tabs button { flex:1; border:0; background:transparent; padding:8px; border-radius:9px; color:var(--muted); }
-.tabs button.on { background:#fff; color:var(--ink); box-shadow:0 1px 4px rgba(0,0,0,.08); font-weight:600; }
+.tabs button { font-size:14px; font-weight:550; min-height:40px; }
+.tabs button.on { background:#482454; color:white; box-shadow:0 2px 5px #41235022; }
 .primary { background:var(--brand); color:#fff; border:0; padding:10px 18px; border-radius:11px; font-weight:600; }
 .primary:disabled { opacity:.5; cursor:default; }
 .ghost { background:transparent; border:1px solid var(--line); border-radius:9px; padding:6px 12px; color:var(--ink); }
@@ -81,8 +82,8 @@ aside { border-left:1px solid var(--line); background:#fff; overflow-y:auto; pad
 h1,h2,h3 { line-height:1.08; letter-spacing:-.05em; margin:0; }
 h1 { font-size:clamp(40px,4.4vw,64px); margin:56px 0 18px; }
 .intro p { font-size:17px; max-width:34ch; margin:0; }
-.auth { padding:44px clamp(32px,5vw,70px); align-self:center; display:grid; gap:21px; }
-.auth h2 { font-size:30px; }
+.auth { padding:36px clamp(26px,4vw,54px); align-self:center; display:grid; gap:20px; container-type:inline-size; }
+.auth h2 { font-size:30px; letter-spacing:-.038em; color:#412350; }
 .auth small { color:var(--muted); text-align:center; font-weight:400; }
 .auth label,.auth strong { color:var(--ink); font-weight:600; font-size:14px; gap:7px; }
 .auth strong { width:100%; }
@@ -144,9 +145,37 @@ button:enabled:hover { filter:brightness(.94); }
 @media(prefers-reduced-motion:reduce) {
   .caret,.spinner { animation:none; }
 }
-.auth .chips { max-width:390px; }
-@media(min-width:861px) {
-  .auth .chips { max-width:350px; }
+.places,.budget { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; }
+.choice,.amount { position:relative; display:flex; align-items:center; color:var(--brand); }
+.choice svg,.amount span { position:absolute; left:13px; pointer-events:none; }
+.choice svg { width:18px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; stroke-linecap:round; }
+.choice::after { content:""; position:absolute; right:16px; width:6px; height:6px; border:solid currentColor; border-width:0 1.6px 1.6px 0; transform:translateY(-2px) rotate(45deg); pointer-events:none; }
+.choice select { appearance:none; padding:0 30px 0 39px; }
+.auth :is(input,select) { background:#fcfafc; font-weight:500; }
+.auth :is(input,select):focus-visible { outline:3px solid #eadcf6; border-color:var(--brand); background:white; }
+.budget { grid-template-columns:1.6fr repeat(3,1fr); gap:8px; }
+.budget label { grid-column:1/-1; }
+.amount input { padding-left:30px; }
+.budget button,.auth .chip { background:white; color:#514057; border:1px solid var(--line); font-size:14px; font-weight:500; }
+.budget button { border-radius:10px; min-height:42px; }
+.auth .chip { display:flex; align-items:center; gap:5px; padding:6px 11px; }
+.auth .chip span { width:14px; color:var(--brand); font-size:16px; line-height:1; }
+.auth .chips strong { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:3px; }
+.auth .chips small { font-size:12px; }
+.auth :is(.chip,.budget button):hover { border-color:#ab84c3; }
+.auth :is(.chip,.budget button)[aria-pressed=true] { color:#54226f; border-color:#8652aa; background:#f3e9fc; }
+.auth .primary + small { margin-top:-10px; }
+@container (max-width:365px) {
+  .choice svg { display:none; }
+  .choice select { padding-left:10px; font-size:14px; }
+  .places,.budget { gap:6px; }
+  .budget button,.auth .chip { font-size:13px; padding-inline:7px; }
+  .amount input { padding-right:2px; }
+}
+@container (max-width:295px) {
+  .places { grid-template-columns:1fr; }
+  .budget { grid-template-columns:repeat(3,1fr); }
+  .amount { grid-column:1/-1; }
 }
 
 .speech,.notice { margin:6px 24px 0; font-size:13px; color:var(--muted); }
