@@ -85,6 +85,26 @@ test("chat language survives reload and stays scoped to the signed-in user", asy
   assert.match(await picker.innerText(), /Auto/);
 });
 
+test("a fixed Natural prompt plays without downloading the model or using device speech", async t => {
+  const { page, send } = await chat(t);
+  await page.evaluate(() => {
+    window.Worker = class { constructor() { window.modelRequested = true; throw new Error(); } };
+    speechSynthesis.speak = () => { window.usedDevice = true; };
+  });
+  await send("hungry", [
+    { type: "text", delta: "What kind of food are you in the mood for?" },
+    { type: "done" },
+  ]);
+  await page.getByRole("combobox", { name: "Read-aloud voice" }).click();
+  await page.getByRole("option", { name: "Natural" }).click();
+  const response = page.waitForResponse(r => r.url().endsWith("/voice/mood.wav"));
+  const read = page.getByRole("button", { name: "Read aloud" });
+  await read.click();
+  assert.equal((await response).status(), 200);
+  await read.waitFor();
+  assert.equal(await page.evaluate(() => !!(window.usedDevice || window.modelRequested)), false);
+});
+
 test("read aloud falls back to device speech with spoken prices and delivery times", async t => {
   const { page, send } = await chat(t);
   await page.evaluate(() => {

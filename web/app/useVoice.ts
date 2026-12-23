@@ -35,6 +35,24 @@ function preferredVoice(hindi: boolean, hinglish: boolean) {
   return voices.sort((a,b) => score(b) - score(a))[0];
 }
 
+// Exact matches only. Never substitute a recording for a personalized reply.
+const recordings = new Map([
+  ["What kind of food are you in the mood for?", "mood"],
+  ["Your cart is empty. What would you like to order?", "empty"],
+  ["Shall I place this order? Reply yes to confirm.", "confirm"],
+  ["How many would you like, from 1 to 20?", "quantity"],
+  ["Which cart item should I replace?", "replace"],
+  ["Please check your cart before trying again.", "retry"],
+  ["No matching meal meets all your preferences. Would you like a different dish?", "meal"],
+  ["No dessert matched your restrictions. Would you like another dish?", "dessert"],
+  ["No matching replacement here within budget. Try a different dish?", "swap"],
+  ["That’s a non-vegetarian dish and conflicts with your diet. Would you like a vegetarian alternative?", "vegetarian"],
+]);
+
+function createWorker() {
+  return new Worker(new URL("./speech.worker.ts", import.meta.url));
+}
+
 export function useVoice(hinglish: boolean, setDraft: (text: string) => void, api: string, token: string) {
   const mic = useRef<Recognition | null>(null);
   const recording = useRef<AbortController | null>(null);
@@ -199,6 +217,19 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
       text.length <= 300 && !!window.AudioContext && !!window.Worker;
   }
 
+  function prepare(reply: string) {
+    if (worker.current || recordings.has(reply.trim()) || !canUseNatural(reply)) return;
+    try {
+      const pending = createWorker();
+      worker.current = pending;
+      pending.onerror = () => {
+        if (worker.current === pending) worker.current = null;
+        pending.terminate();
+      };
+      pending.postMessage("");
+    } catch { /* Retry on play, with device speech as the fallback. */ }
+  }
+
   function read(reply: string, natural: boolean) {
     if (speaking) { silence(); return; }
     const text = spokenText(reply);
@@ -208,45 +239,58 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
     if (!natural || !canUseNatural(reply)) return deviceVoice(text);
 
     let ctx: AudioContext;
-    try { ctx = new AudioContext(); } catch { return deviceVoice(text); }
+    try { ctx = new AudioContext({sampleRate: 24000}); } catch { return deviceVoice(text); }
     audio.current = ctx;
     let nextStart = 0;
     setSpeaking(true);
-    setNotice(worker.current ? "Preparing audio…" : "Loading natural voice… First download is about 100 MB.");
+    const recordingId = recordings.get(reply.trim());
+    setNotice(recordingId || worker.current ? "Preparing audio…" : "Loading natural voice… First download is about 100 MB.");
     const fallback = () => {
       if (audio.current !== ctx) return;
       silence();
       if (nextStart) setNotice("Playback interrupted. Tap read aloud to try again.");
       else deviceVoice(text);
     };
+    const play = (buffer: AudioBuffer, last: boolean) => {
+      if (audio.current !== ctx) return;
+      clearTimeout(timeout.current);
+      setNotice("");
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      if (!last) timeout.current = window.setTimeout(fallback, 30000);
+      else source.onended = () => {
+        if (audio.current !== ctx) return;
+        audio.current = null;
+        void ctx.close();
+        setSpeaking(false);
+      };
+      nextStart = Math.max(ctx.currentTime, nextStart);
+      source.start(nextStart);
+      nextStart += buffer.duration + 0.12;
+    };
     try {
       void ctx.resume().catch(fallback);
-      worker.current ??= new Worker(new URL("./speech.worker.ts", import.meta.url));
+      if (recordingId) {
+        timeout.current = window.setTimeout(fallback, 8000);
+        void fetch("/voice/" + recordingId + ".wav")
+          .then(r => r.arrayBuffer()).then(bytes => ctx.decodeAudioData(bytes))
+          .then(buffer => play(buffer, true)).catch(fallback);
+        return;
+      }
+      worker.current ??= createWorker();
       timeout.current = window.setTimeout(fallback, 90000);
       worker.current.onerror = fallback;
       worker.current.onmessage = ({ data }) => {
         if (audio.current !== ctx) return;
         if (!data.samples?.length) return fallback();
-        clearTimeout(timeout.current);
-        setNotice("");
-        const source = ctx.createBufferSource();
-        source.buffer = ctx.createBuffer(1, data.samples.length, data.rate);
-        source.buffer.copyToChannel(data.samples, 0);
-        source.connect(ctx.destination);
-        if (!data.last) timeout.current = window.setTimeout(fallback, 30000);
-        else source.onended = () => {
-          if (audio.current !== ctx) return;
-          audio.current = null;
-          void ctx.close();
-          setSpeaking(false);
-        };
-        nextStart = Math.max(ctx.currentTime, nextStart);
-        source.start(nextStart);
-        nextStart += source.buffer.duration + 0.12;
+        const buffer = ctx.createBuffer(1, data.samples.length, data.rate);
+        buffer.copyToChannel(data.samples, 0);
+        play(buffer, data.last);
       };
       worker.current.postMessage(text);
     } catch { fallback(); }
   }
 
-  return { listening, cloud, processing, record, dictate, canSpeak, canUseNatural, speaking, read, silence, notice, setNotice };
+  return { listening, cloud, processing, record, dictate, canSpeak, canUseNatural, speaking, prepare, read, silence, notice, setNotice };
 }
