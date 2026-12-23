@@ -39,6 +39,17 @@ You can keep shopping while an order is on its way. **Your cart** shows the next
 
 [View the full-resolution chat and sidebar screenshot](docs/chat.png)
 
+### Track an order in chat
+
+One card updates as the restaurant accepts your order, prepares it and sends it out for delivery. Open **Order details** to see the order ID and delivery address.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/order-tracking.png">
+  <img src="docs/order-tracking.gif" width="510" alt="A ₹272 dosa order from Sweet Corner 85 progresses through Placed, Accepted, Preparing, On the way and Delivered in a single chat card.">
+</picture>
+
+[View the full-resolution order tracking screenshot](docs/order-tracking.png)
+
 ## Run locally
 
 Install Node.js 22.13+ and npm. Clone the repository and install both packages.
