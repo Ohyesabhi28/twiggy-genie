@@ -2,8 +2,8 @@
 FROM node:22-slim
 WORKDIR /app
 COPY server/package*.json ./
-RUN npm ci --omit=dev=false
+RUN npm ci --include=dev
 COPY server/ ./
 ENV NODE_ENV=production PORT=8787 NODE_NO_WARNINGS=1
 EXPOSE 8787
-CMD ["npx", "tsx", "src/index.ts"]
+CMD ["npm", "start"]

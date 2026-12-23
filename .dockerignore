@@ -1,0 +1,9 @@
+**
+!server/
+server/**
+!server/package*.json
+!server/tsconfig.json
+!server/src/
+!server/src/**
+!server/data/
+!server/data/*.json
