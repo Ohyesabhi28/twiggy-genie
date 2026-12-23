@@ -192,7 +192,13 @@ function AuthScreen({ onAuth }: { onAuth: (t: string, u: User) => void }) {
       <section className="intro">
         <Brand />
         <h1>Tell me what<br/>you’re <em>craving.</em></h1>
-        <p>I’ll find dishes that fit your diet and budget. You get the final say before I order.</p>
+        <p>Type or speak in English or Hinglish. I’ll find dishes that fit your diet and budget.</p>
+        <div className="sampleRequest">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4"/>
+          </svg>
+          “₹{f.budget >= 50 ? f.budget : 500} mein kuch spicy dikhao”
+        </div>
       </section>
       <form className="auth" onSubmit={submit}>
         <h2>{mode === "guest" ? "Your food preferences" : mode === "login" ? "Welcome back" : "Create your account"}</h2>
@@ -208,7 +214,7 @@ function AuthScreen({ onAuth }: { onAuth: (t: string, u: User) => void }) {
         {mode === "signup" && <label>Delivery address<input value={f.address} placeholder={`Home, ${f.city}`} onChange={(e) => set("address", e.target.value)} /></label>}
         {err && <p className="err" role="alert">{err}</p>}
         <button className="primary" disabled={busy}>{busy ? "…" : mode === "login" ? "Log in" : mode === "signup" ? "Create account" : "Start ordering"} <span aria-hidden="true">→</span></button>
-        {mode === "guest" && <small>No account needed for the demo</small>}
+        {mode === "guest" && <small>No account needed · Orders are simulated</small>}
       </form>
     </main>
   );
