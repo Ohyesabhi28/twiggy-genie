@@ -220,7 +220,22 @@ function AuthScreen({ onAuth }: { onAuth: (t: string, u: User) => void }) {
   );
 }
 
-/* ───────────────────────────── chat ───────────────────────────── */
+const chatPaths = {
+  spicy: "M12 3c2 6-6 7-3 12 2-1 3-3 4-5 6 5 3 11-1 11a8 8 0 0 1-8-8c0-2 1-4 2-5 0 2 1 3 1 3s0-5 5-8Zm0 18c10 0 10-12 4-16 1 3 0 4 0 4",
+  lunch: "M3 12h18a9 9 0 0 1-18 0Zm5 9h8M6 12a5 5 0 0 1 5-5c1 0 3 1 3 5M11 7c-1-3-4-4-7-4 0 3 1 5 3 6m6-1c1-3 4-4 7-4 0 4-2 7-5 8",
+  dessert: "M5 12a7 7 0 0 1 14 0M4 12h16v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Zm4 4 4 6 4-6M12 5q0-3 3-3",
+  usual: "M3 12a9 9 0 1 1 2 6M3 6v6h6m3-5v5l3 2",
+  cart: "M3 8h18l-2 13H5L3 8Zm5 2V7a4 4 0 0 1 8 0v3",
+  orders: "M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm4 5h6m-6 4h6m-6 4h3",
+  voice: "M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4",
+};
+
+function ChatIcon({ name }: { name: keyof typeof chatPaths }) {
+  return <svg className={`chatIcon ${name}`} width="20" height="20" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={chatPaths[name]} />
+  </svg>;
+}
 
 function Chat({ token, user, setUser, logout }: { token: string; user: User; setUser: (u: User) => void; logout: () => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -381,19 +396,26 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
   }
   const cancel = async (id: string) => { try { await api(`/api/orders/${id}/cancel`, token, {}); } catch (e: any) { setMsgs((m) => [...m, { id: idRef.current++, role: "event", text: `⚠ ${e.message}`, tools: [] }]); } };
 
+  const hour = Number(new Date().toLocaleString("en-GB", { hour:"2-digit", hourCycle:"h23", timeZone:"Asia/Kolkata" }));
+  const meal = hour < 5 || hour >= 18 ? "dinner" : hour < 11 ? "breakfast" : hour < 15 ? "lunch" : "tea";
   const suggestions = useMemo(() => {
-    const s = ["Order something spicy under ₹300 that arrives in 30 minutes", "Get me a light lunch", "A dessert under ₹150"];
-    if (hi) s.splice(0, s.length, "₹300 ke andar kuch teekha chahiye, 30 minute mein", "Halka lunch dikhao", "₹150 tak kuch meetha");
-    if (usuals[0]) s.unshift(`My usual from ${usuals[0].restaurant}`);
+    const spicy = inr(Math.min(user.budget, 300));
+    const sweet = inr(Math.min(user.budget, 150));
+    const s: {icon: keyof typeof chatPaths; text: string}[] = [
+      { icon:"spicy", text:hi ? `${spicy} mein kuch teekha, 30 minute mein` : `Something spicy under ${spicy} in 30 minutes` },
+      { icon:"lunch", text:hi ? "Kuch halka dikhao" : "I’m in the mood for something light" },
+      { icon:"dessert", text:hi ? `${sweet} tak kuch meetha` : `Something sweet for ${sweet} or less` },
+    ];
+    if (usuals[0]) s.unshift({icon:"usual", text:`My usual from ${usuals[0].restaurant}`});
     return s;
-  }, [usuals, hi]);
+  }, [usuals, hi, user.budget]);
   const orderList = Object.values(orders).sort((a: any, b: any) => (a.placed_at < b.placed_at ? 1 : -1));
 
   return (
     <div className="shell">
       <header>
         <Brand />
-        <span className="muted profile">{user.name} · {user.city} · {user.diet} · {user.allergens.length ? `avoids ${user.allergens.join(", ")}` : "no allergens"} · budget {inr(user.budget)}</span>
+        <span className="muted profile">{user.city} · {user.diet} · {inr(user.budget)} budget</span>
         <span className="grow" />
         <button className="ghost" disabled={locked} onClick={reset}>+ New chat</button>
         <button className="ghost" onClick={logout}>Log out</button>
@@ -405,9 +427,10 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
           {!loaded && !loadFailed && <div role="status">Loading chat…</div>}
           {loaded && msgs.length === 0 && (
             <div className="empty">
-              <div className="banner"><h2>{hi ? "Kya khayenge?" : "What are we eating?"}</h2>
-              <p className="muted">{hi ? "Apni pasand batao. Order karne se pehle main preview dikhaunga." : "Tell me what sounds good. I’ll show you the order before you confirm."}</p></div>
-              <div className="chips">{suggestions.map((s) => <button key={s} disabled={locked} className="chip" onClick={() => send(s)}>{s}<span aria-hidden="true">↗</span></button>)}</div>
+              <div className="banner"><h2>{hi ? <>Aaj kya <em>khayenge?</em></> : <>What’s for <em>{meal}?</em></>}</h2>
+              <p>{hi ? `${user.city} mein ${inr(user.budget)} tak kya dhoondhein?` : `I’ll look around ${user.city} and keep it under ${inr(user.budget)}.`}</p></div>
+              <h3>{hi ? "Kuch ideas" : "A few ideas"}</h3>
+              <div className="chips">{suggestions.map(({icon,text}) => <button key={icon} disabled={locked} className="chip" onClick={() => send(text)}><ChatIcon name={icon}/>{text}<span aria-hidden="true">→</span></button>)}</div>
             </div>
           )}
           {msgs.map((m) => <Bubble key={m.id} m={m} />)}
@@ -420,12 +443,13 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
           </div>
         )}
         {offline && <div className="notice" role="status">Reconnecting to order updates…</div>}
+        <div className="chatDock">
         <div className="speech">
           <Picker label="Chat language" value={language} disabled={locked}
             options={{auto:"Auto · EN / HI",english:"English",hinglish:"Hinglish"}}
             onChange={v => { voice.silence(); setLanguage(v); }} />
           <button type="button" className="ghost" disabled={locked} onClick={() => voice.record(input)}
-            title="Send up to 20 seconds of recorded audio to Groq for transcription">Record with Groq</button>
+            title="Send up to 20 seconds of recorded audio to Groq for transcription"><ChatIcon name="voice"/>Record with Groq</button>
           {voice.canSpeak && latest && <button className="ghost" disabled={locked} onClick={() => voice.read(latest)}>
             {voice.speaking ? "Stop audio" : hi ? "Jawab suno" : "Read aloud"}
           </button>}
@@ -446,12 +470,14 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
           </button>
           <button className="primary" disabled={locked || !input.trim()}>{busy ? "…" : hi ? "Bhejo" : "Send"}</button>
         </form>
+        </div>
       </section>
 
       <aside>
         <div className="panel">
-          <h3>Your cart {cart?.restaurant && <span className="muted">· {cart.restaurant.name}</span>}</h3>
-          {!cart?.items?.length ? <p className="muted">Ask Genie to add a dish and it’ll appear here.</p> : (
+          <h3><ChatIcon name="cart"/>Your cart</h3>
+          {cart?.restaurant && <p><b>{cart.restaurant.name}</b></p>}
+          {!cart?.items?.length ? <p className="muted">Nothing added yet. You’ll see the total here before you confirm.</p> : (
             <>
               {cart.items.map((i: any) => (
                 <div className="line" key={i.dish_id}><span>{i.quantity}× {i.name}</span><span>{inr(i.line_total)}</span></div>
@@ -462,9 +488,13 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
           )}
         </div>
         <div className="panel">
-          <h3>Orders</h3>
-          {!orderList.length && <p className="muted">Track your orders here once you confirm.</p>}
+          <h3><ChatIcon name="orders"/>Orders</h3>
+          {!orderList.length && <p className="muted">No orders yet</p>}
           {orderList.map((o: any) => <OrderCard key={o.order_id} o={o} onCancel={() => cancel(o.order_id)} />)}
+        </div>
+        <div className="chatPrefs">
+          <strong>{user.name}</strong>
+          <div>{user.allergens.length ? `Avoiding ${user.allergens.map(a => a.replace("_"," ")).join(", ")}` : "No allergens selected"}</div>
         </div>
       </aside>
     </div>
@@ -489,6 +519,7 @@ function Bubble({ m }: { m: Msg }) {
   if (m.role === "event") return <div className="event">{m.text}</div>;
   return (
     <div className={`msg ${m.role}`}>
+      {m.role === "assistant" && !m.streaming && <strong className="sender"><img src="/twiggy.svg" alt="" width="24" height="24"/>Genie</strong>}
       {m.tools.length > 0 && <div className="trace">{m.tools.map((t) => <ToolChip key={t.id} t={t} />)}</div>}
       {m.text && <div className="bubble">{renderText(m.text)}{m.streaming && <span className="caret" />}</div>}
       {m.streaming && !m.text && !m.preview && !m.order && (
