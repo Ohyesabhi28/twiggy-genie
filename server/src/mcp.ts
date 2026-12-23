@@ -51,7 +51,9 @@ const fail = (e: unknown) => {
   const te = e instanceof TwiggyError ? e : new TwiggyError("INTERNAL", "Unexpected server error", 500);
   if (!(e instanceof TwiggyError)) console.error("[mcp] unexpected", e);
   const err = { error: { code: te.code, message: te.message, hint: te.hint } };
-  return { isError: true as const, content: [{ type: "text" as const, text: JSON.stringify(err) }], structuredContent: err };
+  // After tools/list the SDK validates any structuredContent against the
+  // success schema, even for isError results. Keep domain errors in text.
+  return { isError: true as const, content: [{ type: "text" as const, text: JSON.stringify(err) }] };
 };
 
 const guard = <A,>(fn: (a: A) => Record<string, unknown>) => async (a: A) => {

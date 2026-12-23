@@ -47,7 +47,7 @@ describe("MCP server", () => {
   };
   const call = async (c: Client, name: string, args: Record<string, unknown> = {}) => {
     const r: any = await c.callTool({ name, arguments: args });
-    return { isError: !!r.isError, data: r.structuredContent as any };
+    return { isError: !!r.isError, data: r.isError ? JSON.parse(r.content[0].text) : r.structuredContent };
   };
 
   it("rejects unauthenticated requests with 401", async () => {

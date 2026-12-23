@@ -135,7 +135,9 @@ npx @modelcontextprotocol/inspector
 { "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "http://localhost:8787/mcp", "--header", "Authorization: Bearer tw_..."] } } }
 ```
 
-Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order` (returns `confirmation_id`), `place_order` (requires it), `track_order`, `cancel_order`. All have typed input and output schemas. Errors come back as `isError` results with `{error:{code,message,hint}}`.
+All eight tools have typed input and output schemas. Use `search_restaurants`, `get_menu`, `add_to_cart` and `view_cart` to build an order. Show the result of `preview_order` and wait for approval before passing its `confirmation_id` to `place_order`. Use `track_order` and `cancel_order` after placement.
+
+Check `isError` first. Successful calls return `structuredContent`. For commerce errors, parse the first text block with `JSON.parse(result.content[0].text).error` to read the code, message and optional hint. If the code is `CONFIRMATION_STALE`, request a fresh preview and ask the user to approve it again.
 
 ## Order safeguards
 

@@ -36,7 +36,12 @@ async function session(profile = {}) {
   async function reject(name:string,args:Record<string,unknown>,code?:string) {
     const result = await raw(name,args);
     assert.equal(result.isError,true,name+" unexpectedly succeeded");
-    if (code) assert.equal((result.structuredContent as any)?.error.code,code);
+    if (code) {
+      assert.ok(Array.isArray(result.content));
+      const [block]=result.content;
+      assert.ok(block?.type==="text");
+      assert.equal(JSON.parse(block.text).error.code,code);
+    }
   }
   return {client, token, call, reject};
 }
@@ -176,6 +181,29 @@ for(const diet of ["veg","jain","eggetarian"]) it("direct add respects "+diet,as
   const {reject}=await session({diet});
   const d=open.find(d=>diet==="jain"? d.veg_type==="veg"&&!d.jain_friendly : d.veg_type==="nonveg");
   await reject("add_to_cart",{dish_id:d.id,veg_only:false},"DIET_VIOLATION");
+});
+
+it("SDK after tool discovery returns a stale confirmation error and accepts a fresh preview",async()=>{
+  const u=await session({budget:1200});
+  await u.client.listTools();
+  await u.call("add_to_cart",{dish_id:"D0001"});
+  const first=await u.call("preview_order");
+  await u.call("add_to_cart",{dish_id:"D0003",replace_dish_id:"D0001"});
+  const stale=await u.client.callTool({name:"place_order",arguments:{confirmation_id:first.confirmation_id}});
+  assert.equal(stale.isError,true);
+  assert.equal(stale.structuredContent,undefined);
+  assert.ok(Array.isArray(stale.content));
+  const [block]=stale.content;
+  assert.ok(block?.type==="text");
+  const {error}=JSON.parse(block.text);
+  assert.equal(error.code,"CONFIRMATION_STALE");
+  assert.match(error.message,/preview_order/);
+  const orders=async()=> (await server.api("/api/orders",{token:u.token})).body.orders;
+  assert.deepEqual(await orders(),[]);
+  const fresh=await u.call("preview_order");
+  const order=await u.call("place_order",{confirmation_id:fresh.confirmation_id});
+  assert.equal(order.items[0].dish_id,"D0003");
+  assert.equal((await orders()).length,1);
 });
 
 async function ready(quantity=1,budget=500) {
