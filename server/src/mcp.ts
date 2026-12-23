@@ -121,6 +121,7 @@ export function createMcpServer(commerce: Commerce, user: User): McpServer {
       quantity: z.number().int().min(0).max(20).optional().describe("Default 1"),
       mode: z.enum(["add", "set"]).optional(),
       replace_cart: z.boolean().optional().describe("Discard the current cart if it belongs to another restaurant"),
+      replace_dish_id: z.string().regex(/^D\d{4}$/).optional().describe("Atomically swap this existing line for the new dish at the same restaurant, keeping its quantity"),
       exclude_allergens: allergenList,
       veg_only: z.boolean().optional(),
     },

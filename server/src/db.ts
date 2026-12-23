@@ -62,6 +62,25 @@ CREATE TABLE IF NOT EXISTS confirmations (
   used_at INTEGER,
   created_at INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_pending_confirmations ON confirmations(user_id) WHERE used_at IS NULL;
+-- Invalidate inside the writer's transaction. Restoring the original items must
+-- not restore the authority to place an order after a clear or edit.
+CREATE TRIGGER IF NOT EXISTS preview_cart_insert AFTER INSERT ON cart_items BEGIN
+  UPDATE confirmations SET cart_hash='stale' WHERE user_id=NEW.user_id AND used_at IS NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS preview_cart_update AFTER UPDATE OF quantity ON cart_items
+WHEN OLD.quantity <> NEW.quantity BEGIN
+  UPDATE confirmations SET cart_hash='stale' WHERE user_id=NEW.user_id AND used_at IS NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS preview_cart_delete AFTER DELETE ON cart_items BEGIN
+  UPDATE confirmations SET cart_hash='stale' WHERE user_id=OLD.user_id AND used_at IS NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS preview_profile_update AFTER UPDATE ON users
+WHEN OLD.address IS NOT NEW.address OR OLD.city IS NOT NEW.city OR OLD.budget IS NOT NEW.budget
+  OR OLD.lat IS NOT NEW.lat OR OLD.lng IS NOT NEW.lng OR OLD.diet IS NOT NEW.diet OR OLD.allergens IS NOT NEW.allergens
+BEGIN
+  UPDATE confirmations SET cart_hash='stale' WHERE user_id=NEW.id AND used_at IS NULL;
+END;
 CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

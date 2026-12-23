@@ -132,6 +132,8 @@ Allergen/diet violations are rejected by the server for every client. `place_ord
 
 ## Tests
 
+See the [Round 2 technical audit](docs/round2-audit.md) for the independent acceptance tests, fixes and remaining deployment checks. From `server/`, run `npm run audit:round2` offline or `npm run audit:live` with a Groq key. These use fresh local users and are separate from the supplied 40 intents.
+
 ```bash
 npm test          #  auth/isolation, filters, guardrails, confirmation flow, simulator, real MCP client over HTTP, agent gating
 ```

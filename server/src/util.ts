@@ -17,10 +17,12 @@ export const DIETS: Diet[] = ["veg", "jain", "eggetarian", "nonveg"];
 const ALLERGEN_SYNONYMS: Record<string, string> = {
   nut: "tree_nut", nuts: "tree_nut", treenut: "tree_nut", treenuts: "tree_nut", tree_nuts: "tree_nut",
   "tree nut": "tree_nut", "tree-nut": "tree_nut", almond: "tree_nut", cashew: "tree_nut",
+  almonds: "tree_nut", cashews: "tree_nut", walnuts: "tree_nut", walnut: "tree_nut",
+  shrimps: "shellfish", crabs: "shellfish", lobsters: "shellfish",
   peanuts: "peanut", groundnut: "peanut", groundnuts: "peanut",
   prawn: "shellfish", prawns: "shellfish", shrimp: "shellfish", crab: "shellfish", lobster: "shellfish", seafood: "shellfish",
   milk: "dairy", lactose: "dairy", cheese: "dairy", paneer: "dairy",
-  wheat: "gluten", eggs: "egg", soya: "soy", soybean: "soy",
+  wheat: "gluten", eggs: "egg", soya: "soy", soybean: "soy", soybeans: "soy",
 };
 
 export function normalizeAllergen(a: string): string {

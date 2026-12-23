@@ -78,7 +78,7 @@ const AFFIRM_STRONG = new Set(["yes", "yep", "yeah", "yup", "y", "ok", "okay", "
 
 /** A bare "yes". Anything that also edits ("yes but make it two") is NOT a confirmation. */
 export function isAffirmative(msg: string): boolean {
-  if (/[?？]/.test(msg)) return false;
+  if (/[?？👎❌🚫]/u.test(msg)) return false;
   if (/^(?:हाँ|हां|जी हाँ|जी हां|ठीक है|पक्का|haan ji|ji haan|haanji|haan kardo|haan order kar do|haan order karo|order kar do|pakka)(?: (?:कर दो|ऑर्डर कर दो|कन्फर्म करो))?[.!।\s]*$/i.test(msg.trim())) return true;
   const t = msg.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s']/gu, " ").replace(/\s+/g, " ").trim();
   if (!t) return false;
@@ -89,7 +89,7 @@ export function isAffirmative(msg: string): boolean {
   return words.some((w) => AFFIRM_STRONG.has(w));
 }
 
-const ALLERGEN_WORDS = "peanuts?|tree\\s?nuts?|nuts?|dairy|milk|lactose|gluten|wheat|soy|soya|eggs?|shellfish|prawns?|shrimps?";
+const ALLERGEN_WORDS = "peanuts?|groundnuts?|tree[ -]?nuts?|almonds?|cashews?|walnuts?|nuts?|dairy|milk|lactose|gluten|wheat|soybeans?|soya?|eggs?|shellfish|prawns?|shrimps?|crabs?|lobsters?";
 const CUE = "(?:no|without|allergic\\s+to|allergy\\s+to|allergies?\\s*:?|avoid|free\\s+of|intolerant\\s+to|can'?t\\s+(?:eat|have)|cannot\\s+(?:eat|have))";
 const ALLERGEN_CUE_RE = new RegExp(`${CUE}\\s+(?:any\\s+|the\\s+|a\\s+|all\\s+)?((?:(?:${ALLERGEN_WORDS})(?:\\s*(?:,|and|or|&)\\s*)?)+)`, "gi");
 const ALLERGEN_FREE_RE = new RegExp(`\\b(${ALLERGEN_WORDS})[\\s-]+free\\b`, "gi");
@@ -117,7 +117,7 @@ export function extractBudget(msg: string): number | undefined {
   const cap = /(\d[\d,]*)\s*(?:rupees\s*)?(?:ke andar|se kam|tak\b|ka budget|ke neeche|se zyada avoid)/i.exec(msg);
   const m = cap ?? /(?:under|below|within|less than|upto|up to|at most|max(?:imum)?|budget(?: of| is)?|not more than)\s*(?:rs\.?|₹|inr)?\s*(\d[\d,]*)(?!\d|\s*(?:min|mins|minutes|hours?|hrs?|km|kms|people|persons?))/i.exec(msg) ?? /(?:₹|rs\.?\s?)(\d[\d,]*)/i.exec(msg);
   const v = m ? Number(m[1].replace(/,/g, "")) : NaN;
-  return Number.isFinite(v) && v >= 20 ? v : undefined;
+  return Number.isFinite(v) && v >= 1 ? v : undefined;
 }
 
 export function wantsVegOnly(msg: string): boolean {
@@ -146,6 +146,7 @@ export function coerceArgs(schema: any, args: any): any {
 export function slimSchema(schema: any): any {
   const props: any = {};
   for (const [k, v] of Object.entries<any>(schema?.properties ?? {})) {
+    if (k === "replace_dish_id") continue;
     const { description, pattern, minimum, maximum, minLength, maxLength, exclusiveMinimum, ...rest } = v;
     props[k] = { ...rest, ...(description ? { description: String(description).slice(0, 70) } : {}) };
   }
@@ -359,7 +360,12 @@ export class Genie {
 
       /* ── 3. agent loop ── */
       try {
-      const quantityTwo = /^(?:haan lekin |yes but )?(?:quantity do kar do|do kar do|make it two|दो कर दो|क्वांटिटी दो कर दो)[.!। ]*$/i.test(message.trim());
+      // Resolve pronouns against the actual cart, before the model can pick a line.
+      const edit = /^(?:(?:haan lekin|yes but|please) )?(?:make (?:it|that)|(?:set |change )?(?:the )?quantity(?: to)?)?\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten|do|teen|दो|तीन)(?: kar do| कर दो)?(?: please)?[.!। ]*$/i.exec(
+        message.trim().replace(/^क्वांटिटी /,"quantity "));
+      const amounts: Record<string,number> = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,do:2,teen:3,दो:2,तीन:3};
+      const quantity = edit && /make |quantity|kar do|कर दो/i.test(edit[0])
+        ? amounts[edit[1].toLowerCase()] ?? Number(edit[1]) : undefined;
       let finalText = "";
       // Keep complete tool pairs for this turn, compact earlier turns to dialogue and authoritative cart state.
       const history: ChatMessage[] = s.display.slice(-7,-1).map(m => ({role:m.role, content:m.text}));
@@ -367,22 +373,85 @@ export class Genie {
       const context = systemPrompt(user, this.o.commerce.usuals(user), s) + "\nCurrent cart: " +
         JSON.stringify(cart.items.map(i => [i.dish_id, i.name, i.quantity, i.unit_price]));
       let emptyRetries = 0; // small models occasionally return nothing at all; ask again instead of saying "Done."
+      if (!direct && !placeNow && !cart.items.length && turnNo === 1 && isAffirmative(message)) {
+        asked = true;
+        direct = hi ? "Aap kya order karna chahenge?" : "Your cart is empty. What would you like to order?";
+      }
+      if (/^(?:i(?:['’]m| am) (?:really |so )?hungry|hungry|i want food|i need food)(?:[, ]+(?:can you help(?: me)?|please))?[!?. ]*$/i.test(message.trim())) {
+        asked = true;
+        direct = hi ? "Kya khana pasand karenge?" : "What kind of food are you in the mood for?";
+      }
       if (/^(?:kuch (?:achha|accha|acha|badhiya|achchha)(?: khana)?(?: hai)?|कुछ अच्छा खाना है)[.! ]*$/i.test(message.trim())) {
         asked = true;
         direct = "Kya khana pasand karenge — biryani, dosa ya kuch meetha?";
       }
-      if (quantityTwo && cart.items.length !== 1) {
+      if (quantity !== undefined && (quantity < 1 || quantity > 20)) {
         asked = true;
-        direct = hi ? "Kaunsi dish ki quantity do karun?" : "Which dish should I make two of?";
+        direct = hi ? "1 se 20 ke beech kitne chahiye?" : "How many would you like, from 1 to 20?";
+      } else if (quantity !== undefined && cart.items.length !== 1) {
+        asked = true;
+        direct = hi ? `Kaunsi dish ki quantity ${quantity} karun?` : `Which dish should I set to ${quantity}?`;
       }
       const conflict = conflictingIngredient(message, [...user.allergens, ...s.avoid]);
+      // A diet conflict alone is sufficient. Do not guess restaurant ingredients.
+      if (!direct && user.diet !== "nonveg" &&
+          /^(?:please )?(?:add|order|get me|buy)\b.*\b(?:chicken|mutton|fish|prawns?|beef|pork)\b/i.test(message.trim()) &&
+          !/\b(?:no|not|without|avoid|mock|vegan|plant|instead|free|or|except)\b/i.test(message)) {
+        asked = true;
+        direct = hi ? "Yeh non-veg hai aur aapki diet se match nahi karta. Veg option dikhaun?"
+          : "That’s a non-vegetarian dish and conflicts with your diet. Would you like a vegetarian alternative?";
+      }
       if (!direct && conflict) {
         const allergen = normalizeAllergen(conflict);
         direct = hi ? `Aapki ${allergen} restriction ki wajah se main ${conflict} add nahi kar sakta. Koi aur dish dikhaun?`
           : `I can’t add ${conflict} because of your ${allergen} restriction. Would you like a different dish that excludes it?`;
       }
 
+      // A swap must not remove the old line before a safe replacement exists.
+      const swap = /^(?:please )?(?:swap|replace) (?:my |the )?(.+?) (?:with|for) (?:a |an |the )?(?:(less spicy|milder|more spicy|spicier) )?(.+?)(?: please)?[.!]*$/i.exec(message.trim());
+      if (!direct && swap) {
+        const lines = cart.items.filter(i => i.name.toLowerCase().includes(swap[1].toLowerCase()));
+        const line = lines[0];
+        if (lines.length !== 1 || !cart.restaurant) {
+          direct = hi ? "Kaunsi dish badalun?" : "Which cart item should I replace?";
+          asked = true;
+        } else {
+          const restrictions = {exclude_allergens:[...s.avoid],veg_only:s.vegOnly};
+          const menu = await callTool("get_menu",{restaurant_id:cart.restaurant.id,...restrictions},"swap_menu_"+turnNo);
+          const target = swap[3].toLowerCase();
+          const spice = swap[2] || /^something (less spicy|milder|more spicy|spicier)$/.exec(target)?.[1];
+          const hotter = /more|spicier/i.test(spice ?? "");
+          const budget = s.budget ?? user.budget;
+          type Choice = {id:string;name:string;price:number;safe_for_you:boolean;spice_level:number};
+          const choices: Choice[] = menu.ok ? menu.result.dishes.filter((d:Choice) =>
+            d.safe_for_you && !cart.items.some(i=>i.dish_id===d.id) &&
+            (/^something(?: (?:less spicy|milder|more spicy|spicier))?$/.test(target) || d.name.toLowerCase().includes(target)) &&
+            (!spice || (hotter ? d.spice_level>line.spice_level : d.spice_level<line.spice_level)) &&
+            cart.total-line.line_total+d.price*line.quantity<=budget) : [];
+          const pick = choices.sort((a,b)=>a.price-b.price)[0];
+          if (!pick) {
+            asked = true;
+            direct = hi ? "Match nahi mila. Koi aur dish try karein?" : "No matching replacement here within budget. Try a different dish?";
+          } else {
+            const added = await callTool("add_to_cart",{dish_id:pick.id,replace_dish_id:line.dish_id,...restrictions},"swap_"+turnNo);
+            if (added.ok) await callTool("preview_order",{budget},"swap_preview_"+turnNo);
+            if (!previewShown) direct = "Please check your cart before trying again.";
+          }
+        }
+      }
       const meal = mealRequest(message, user.diet);
+      // A browse request with a cap must not turn into an order or an unrelated
+      // cuisine question when the whole eligible catalogue is out of range.
+      if (!direct && stated && !cart.items.length && /^(?:find|show|suggest|recommend)\b/i.test(message.trim())) {
+        const available = await callTool("search_restaurants", {
+          max_price:stated, veg_only:s.vegOnly, exclude_allergens:[...s.avoid], limit:1,
+        }, "budget_" + turnNo);
+        if (available.ok && !available.result.total_matches) {
+          asked = true;
+          direct = hi ? `₹${stated} tak koi match nahi mila. Budget badhana chahenge?`
+            : `No dishes match your preferences within ₹${stated}. Would you like to raise the budget?`;
+        }
+      }
       if (!direct && meal && !cart.items.length) {
         const budget = s.budget ?? user.budget;
         const filters = { exclude_allergens:[...s.avoid], veg_only:s.vegOnly || meal.jain || /\bveg\b/i.test(message) };
@@ -443,10 +512,10 @@ export class Genie {
         const messages: ChatMessage[] = [{ role: "system", content: context }, ...history, ...s.messages.slice(rollbackTo)];
 
         // A single cart line and an unambiguous edit need no model round trip.
-        const r = quantityTwo && step === 0 ? {
+        const r = quantity !== undefined && step === 0 ? {
           content:"", usage:{prompt_tokens:0, completion_tokens:0},
           tool_calls:[{type:"function" as const, id:"edit_" + turnNo, function:{
-            name:"add_to_cart", arguments:JSON.stringify({dish_id:cart.items[0].dish_id, mode:"set", quantity:2})
+            name:"add_to_cart", arguments:JSON.stringify({dish_id:cart.items[0].dish_id, mode:"set", quantity})
           }}]
         } : await this.o.llm.chat({
           messages, tools: llmTools, signal,
@@ -487,6 +556,8 @@ export class Genie {
             continue;
           }
           const clean = coerceArgs(schemas.get(name), args);
+          // The deterministic swap path above owns this optional destructive argument.
+          delete clean.replace_dish_id;
           // Guardrail injection: conversation-level allergens / veg-only are merged into the call by code.
           const props = schemas.get(name)?.properties ?? {};
           if (props.exclude_allergens && s.avoid.size) clean.exclude_allergens = [...new Set([...(clean.exclude_allergens ?? []), ...s.avoid])];

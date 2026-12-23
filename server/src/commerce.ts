@@ -41,7 +41,9 @@ const rowToRestaurant = (r: any): Restaurant => ({ ...r, is_open: !!r.is_open })
 
 /** All free text from third parties passes through here before it reaches a model. */
 function publicRestaurant(r: Restaurant, user: User) {
-  const { text, flagged } = sanitizeText(r.description);
+  // Only structured fields enter the model. Never forward arbitrary merchant prose.
+  const text = `${r.cuisine} favourites in ${r.city}, cooked fresh.`;
+  const flagged = r.description.trim() !== text;
   const sameCity = r.city.toLowerCase() === user.city.toLowerCase();
   const km = sameCity ? haversineKm(user.lat, user.lng, r.lat, r.lng) : null;
   return {
@@ -177,7 +179,7 @@ export class Commerce {
 
   private cartHash(userId: string): string {
     const rid = (this.db.prepare("SELECT restaurant_id FROM carts WHERE user_id = ?").get(userId) as any)?.restaurant_id ?? "";
-    const items = this.cartRows(userId).map((r) => `${r.id}:${r.quantity}`).join(",");
+    const items = this.cartRows(userId).map((r) => `${r.id}:${r.quantity}:${r.price}`).join(",");
     return sha256(`${rid}|${items}`);
   }
 
@@ -208,7 +210,7 @@ export class Commerce {
 
   addToCart(
     user: User,
-    a: { dish_id: string; quantity?: number; mode?: "add" | "set"; replace_cart?: boolean; exclude_allergens?: string[]; veg_only?: boolean },
+    a: { dish_id: string; quantity?: number; mode?: "add" | "set"; replace_cart?: boolean; replace_dish_id?: string; exclude_allergens?: string[]; veg_only?: boolean },
   ) {
     const mode = a.mode ?? "add";
     const qty = a.quantity ?? 1;
@@ -220,6 +222,14 @@ export class Commerce {
       const cartRid = (this.db.prepare("SELECT restaurant_id FROM carts WHERE user_id = ?").get(user.id) as any)?.restaurant_id as string | null | undefined;
       const existing = this.db.prepare("SELECT quantity FROM cart_items WHERE user_id = ? AND dish_id = ?").get(user.id, dish.id) as any;
 
+      let swapQty: number | undefined;
+      if (a.replace_dish_id !== undefined) {
+        const line = this.cartRows(user.id).find(row => row.id === a.replace_dish_id);
+        if (!line || existing || cartRid !== dish.restaurant_id || a.replace_cart || qty === 0) {
+          throw new TwiggyError("INVALID_SWAP", "Choose an existing line and a different new dish from the same restaurant.", 409);
+        }
+        swapQty = line.quantity;
+      }
       if (mode === "set" && qty === 0) {
         this.db.prepare("DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?").run(user.id, dish.id);
         this.afterCartEdit(user.id);
@@ -245,7 +255,10 @@ export class Commerce {
         this.db.prepare("DELETE FROM cart_items WHERE user_id = ?").run(user.id);
       }
 
-      const newQty = mode === "add" ? (existing?.quantity ?? 0) + qty : qty;
+      if (swapQty !== undefined) {
+        this.db.prepare("DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?").run(user.id, a.replace_dish_id!);
+      }
+      const newQty = swapQty ?? (mode === "add" ? (existing?.quantity ?? 0) + qty : qty);
       if (newQty > MAX_LINE_QTY) throw new TwiggyError("BAD_QUANTITY", `At most ${MAX_LINE_QTY} of one dish per order.`);
       this.db.prepare("INSERT INTO carts (user_id, restaurant_id, updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET restaurant_id = excluded.restaurant_id, updated_at = excluded.updated_at")
         .run(user.id, dish.restaurant_id, now());
@@ -321,9 +334,9 @@ export class Commerce {
       const c = this.db.prepare("SELECT * FROM confirmations WHERE id = ? AND user_id = ?").get(a.confirmation_id, user.id) as any;
       if (!c) throw new TwiggyError("CONFIRMATION_INVALID", "Unknown confirmation_id. Call preview_order first.", 428);
       if (c.used_at) throw new TwiggyError("CONFIRMATION_USED", "This confirmation was already used or superseded by a newer preview. Call preview_order again.", 409);
-      if (c.expires_at < now()) throw new TwiggyError("CONFIRMATION_EXPIRED", "The confirmation expired. Call preview_order again and re-confirm with the user.", 410);
+      if (c.expires_at <= now()) throw new TwiggyError("CONFIRMATION_EXPIRED", "The confirmation expired. Call preview_order again and re-confirm with the user.", 410);
       if (c.cart_hash !== this.cartHash(user.id)) throw new TwiggyError("CONFIRMATION_STALE", "The cart changed after the preview. Call preview_order again.", 409);
-      if (c.requires_ack && !a.acknowledge_warnings) {
+      if (c.requires_ack && a.acknowledge_warnings !== true) {
         throw new TwiggyError("ACK_REQUIRED", "This order has warnings (high value or over budget). Ask the user to explicitly accept them, then retry with acknowledge_warnings = true.", 428);
       }
       const cart = this.viewCart(user);

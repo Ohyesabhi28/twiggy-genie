@@ -29,13 +29,14 @@
 | `place_order` needs a valid confirmation | `Commerce.placeOrder` | id must exist for *this user*, be unused, unexpired (5 min), and bound to the exact cart (hash). Any cart edit or newer preview invalidates it. Single use, transactional. |
 | Model never places an order by itself | `agent.ts` | `place_order` is **not in the model's tool list**. After a bare "yes" to a shown preview, code calls it with the stored id. "yes but make it two" is not a yes. |
 | Ask again above ₹2,000 / over budget | `previewOrder` + `agent.ts` | The preview carries `requires_acknowledgement`. The server refuses placement without `acknowledge_warnings`. The agent turns the first "yes" into a plain-language warning and needs a second explicit "yes, confirm". A budget the user states ("under 300") is parsed by code and passed to `preview_order`. |
-| Ignore instructions hidden in restaurant data | `util.sanitizeText` + tool design | Instruction-like sentences are stripped from third-party text before any model sees it (`description_flagged`). Independently, no tool can change the delivery address or skip confirmation, so even a model that obeyed an injection has no lever to pull. |
+| Ignore restaurant instructions | `publicRestaurant` | Build descriptions from structured cuisine and city fields. Flag differences from the catalogue template and withhold the original description. No MCP tool edits addresses. |
 | Closed restaurants | `addToCart`, `previewOrder`, `placeOrder` | Checked at all three points (it can close between preview and place). |
 | Per-user isolation | every query | Cart, confirmations and orders are keyed by `user_id`. Another user's order or confirmation id returns the same error as an unknown one. |
 
 ## Decisions and trade-offs
 
-- **Confirmation id in code, not the prompt.** A prompt is a request. A confirmation id is a capability. The server can prove that a human-visible preview for exactly this cart existed within 5 minutes, regardless of which client or model is calling. It also covers third-party clients (the hidden tests), which we do not control.
+- **Confirmation belongs in code.** The server verifies it issued a preview for this user, cart and prices within five minutes. SQLite triggers invalidate outstanding previews on cart changes and relevant profile edits, even if the user later reverts them. External clients must display the preview and obtain consent themselves. A token cannot prove a human saw the summary.
+- **Dish swaps.** Genie resolves one source line, filters the menu by safety, spice and remaining budget, then uses the optional `replace_dish_id` on `add_to_cart`. The old line and its replacement change in one transaction, preserving quantity. Ambiguous edits need clarification.
 - **Ask vs act.** The model decides, using explicit rules in the prompt: ask when no food/cuisine/dish/occasion is given or a reference has no referent (`make it two` on an empty cart). Asking is a tool, `ask_clarifying_question`, that ends the turn, so it's one question by construction and measurable in evals. Profile data (diet, city, budget, usuals) is never asked for.
 - **Stateless MCP.** Each POST builds a server bound to the authenticated user. This scales horizontally and survives restarts. No MCP session state is needed because all state is in the DB.
 - **Simulator driven by the wall clock**, not by `setTimeout`s. Status is a pure function of `placed_at` and ETA, computed lazily on every read and eagerly by a 1s ticker that pushes SSE events. It survives restarts and is testable by rewinding `placed_at`. `SIM_SCALE=1` gives real time.
@@ -45,6 +46,6 @@
 
 ## Known limits
 
-- Dev DB is re-seeded on every cold start unless `DB_PATH` points at a persistent disk.
+- SQLite state survives only as long as its file. Set `DB_PATH` on persistent storage for redeploys.
 - Genie conversation state is in memory (lost on restart, single instance).
-- Hinglish works through the model, but there is no dedicated test set. Voice is not implemented.
+- Hinglish combines local rules with model responses. Dictation and speech playback depend on browser support. The recording fallback requires Groq. Text tests do not measure audio accuracy.
