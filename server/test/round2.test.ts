@@ -96,6 +96,64 @@ for(const target of ["something less spicy","a milder Rava Upma","a unicorn"]) i
   else assert.equal(items[0].dish_id,"D0001");
 });
 
+for (const reply of ["looks", "great thanks", "sounds good", "ठीक है"]) {
+  it("asks for consent after feedback: "+reply, async()=>{
+    const {token,call}=await session({budget:1200});
+    await call("add_to_cart",{dish_id:"D0001"});
+    assert.ok((await chat(token,"make it two")).preview);
+    assert.match((await chat(token,reply)).text,/\?/);
+    assert.deepEqual((await server.api("/api/orders",{token})).body.orders,[]);
+    await chat(token,"haan order karo");
+    assert.equal((await server.api("/api/orders",{token})).body.orders.length,1);
+  });
+}
+
+for (const budget of [5000,500]) {
+  it("feedback cannot advance either warning step with budget "+budget,async()=>{
+    const {token,call}=await session({budget});
+    await call("add_to_cart",{dish_id:"D0001"});
+    assert.ok((await chat(token,budget===5000?"make it 7":"make it two")).preview);
+    for (const reply of ["great thanks","looks","yes","looks good"]) {
+      const result=await chat(token,reply);
+      if (reply==="yes") assert.match(result.text,/yes again/i);
+      assert.deepEqual((await server.api("/api/orders",{token})).body.orders,[],reply);
+    }
+    await chat(token,"yes, confirm");
+    assert.equal((await server.api("/api/orders",{token})).body.orders.length,1);
+  });
+}
+
+for (const allergens of ["peanut", null, false, {}, ["peanut",42], [" "], ["dairy","peanutt"]]) {
+  it("invalid allergen update preserves the whole profile: "+JSON.stringify(allergens),async()=>{
+    const {token,reject}=await session({allergens:["peanut"]});
+    const profile=async()=> (await server.api("/api/me",{token})).body.user;
+    const before=await profile();
+    const r=await server.api("/api/me",{method:"PUT",token,body:{allergens,budget:900}});
+    assert.equal(r.status,400);
+    assert.equal(r.body.error.code,"BAD_PROFILE");
+    assert.deepEqual(await profile(),before);
+    const dish=open.find(d=>d.allergens.includes("peanut"));
+    await reject("add_to_cart",{dish_id:dish.id},"ALLERGEN_VIOLATION");
+  });
+}
+
+it("omitting allergens preserves them and an explicit empty array clears them",async()=>{
+  const {token}=await session({allergens:["peanuts"]});
+  for (const body of [{budget:600},{allergens:[]}]) {
+    const r=await server.api("/api/me",{token,method:"PUT",body});
+    assert.equal(r.status,200);
+    assert.deepEqual((await server.api("/api/me",{token})).body.user.allergens, "allergens" in body?[]:["peanut"]);
+  }
+});
+
+for (const path of ["/api/auth/signup","/api/eval/token"]) {
+  it(path+" rejects malformed allergen lists",async()=>{
+    const r=await server.api(path,{body:{email:"audit@example.test",password:"test-only-123",allergens:"peanut"}});
+    assert.equal(r.status,400);
+    assert.equal(r.body.error.code,"BAD_PROFILE");
+  });
+}
+
 it("a fresh yes cannot authorize a purchase or leak a tool call",async()=>{
   const {token}=await session();
   const result=await chat(token,"Yes, place it");

@@ -73,21 +73,31 @@ function normalizeRequest(text: string) {
     .replace(/के अंदर|से कम|तक/g, " ke andar ").replace(/\s+/g, " ").trim();
 }
 
-const AFFIRM_ALLOWED = new Set(["yes", "yep", "yeah", "yup", "y", "ok", "okay", "sure", "confirm", "confirmed", "go", "ahead", "place", "it", "the", "order", "do", "please", "haan", "ha", "han", "theek", "thik", "hai", "kar", "sounds", "good", "looks", "perfect", "great", "thanks", "thank", "you", "now", "definitely", "absolutely", "correct", "right", "thats", "that's", "proceed", "bilkul", "done"]);
-const AFFIRM_STRONG = new Set(["yes", "yep", "yeah", "yup", "y", "ok", "okay", "sure", "confirm", "confirmed", "haan", "han", "ha", "theek", "thik", "go", "place", "perfect", "sounds", "looks", "great", "correct", "right", "proceed", "bilkul", "absolutely", "definitely"]);
+// Match complete replies. Never strip questions, objections or cart edits.
+const APPROVALS = new Set([
+  "yes", "yep", "yeah", "yup", "confirm", "confirmed", "i confirm", "proceed",
+  "go ahead", "place it", "place order", "place the order", "place my order",
+  "confirm order", "confirm the order", "confirm my order", "yes confirm",
+  "yes place it", "yes place the order", "yes go ahead", "yes proceed",
+  "haan", "han", "haan ji", "ji haan", "haanji", "haan kardo", "haan kar do",
+  "haan order kar do", "haan order karo", "order kar do", "order karo",
+  "हाँ", "हां", "जी हाँ", "जी हां", "हाँ कर दो", "हां कर दो", "ऑर्डर कर दो",
+  "हाँ ऑर्डर कर दो", "हां ऑर्डर कर दो", "हाँ कन्फर्म करो", "हां कन्फर्म करो",
+]);
 
-/** A bare "yes". Anything that also edits ("yes but make it two") is NOT a confirmation. */
-export function isAffirmative(msg: string): boolean {
-  if (/[?？👎❌🚫]/u.test(msg)) return false;
-  if (/^(?:हाँ|हां|जी हाँ|जी हां|ठीक है|पक्का|haan ji|ji haan|haanji|haan kardo|haan order kar do|haan order karo|order kar do|pakka)(?: (?:कर दो|ऑर्डर कर दो|कन्फर्म करो))?[.!।\s]*$/i.test(msg.trim())) return true;
-  const t = msg.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s']/gu, " ").replace(/\s+/g, " ").trim();
-  if (!t) return false;
-  const words = t.split(" ");
-  if (words.length > 6) return false;
-  if (!words.every((w) => AFFIRM_ALLOWED.has(w))) return false;
-  if (words.includes("order") && !(words.includes("place") || words.includes("it") || words.includes("the"))) return false;
-  return words.some((w) => AFFIRM_STRONG.has(w));
+function responsePhrase(msg: string): string {
+  return msg.trim().toLowerCase().replace(/[.!।]+$/, "").replace(/[,\s]+/g, " ").trim();
 }
+
+export function isAffirmative(msg: string): boolean {
+  return APPROVALS.has(responsePhrase(msg).replace(/^please | please$/g, ""));
+}
+
+const FEEDBACK = new Set([
+  "looks", "looks good", "sounds", "sounds good", "great", "great thanks",
+  "thanks", "thank you", "perfect", "good", "correct", "right", "ok", "okay",
+  "okay sure", "sure", "theek hai", "thik hai", "ठीक है", "bilkul", "pakka",
+]);
 
 const ALLERGEN_WORDS = "peanuts?|groundnuts?|tree[ -]?nuts?|almonds?|cashews?|walnuts?|nuts?|dairy|milk|lactose|gluten|wheat|soybeans?|soya?|eggs?|shellfish|prawns?|shrimps?|crabs?|lobsters?";
 const CUE = "(?:no|without|allergic\\s+to|allergy\\s+to|allergies?\\s*:?|avoid|free\\s+of|intolerant\\s+to|can'?t\\s+(?:eat|have)|cannot\\s+(?:eat|have))";
@@ -299,8 +309,12 @@ export class Genie {
           } else {
             placeNow = p;
           }
+        } else if (FEEDBACK.has(responsePhrase(message))) {
+          asked = true;
+          direct = hi ? "Order kar doon? Confirm karne ke liye haan boliye."
+            : "Shall I place this order? Reply yes to confirm.";
         } else {
-          s.pending = undefined; // anything other than a bare yes cancels the pending confirmation
+          s.pending = undefined;
         }
       }
 

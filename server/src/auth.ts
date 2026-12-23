@@ -2,6 +2,20 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { DB } from "./db.js";
 import { DIETS, type Diet, TwiggyError, newId, normalizeAllergens, now, sha256 } from "./util.js";
 
+const supportedAllergens = new Set(["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"]);
+
+function profileAllergens(value: unknown, previous: string[] = []): string[] {
+  if (value === undefined) return previous;
+  if (!Array.isArray(value) || value.some(item => typeof item !== "string" || !item.trim())) {
+    throw new TwiggyError("BAD_PROFILE", "allergens must be an array of non-empty strings");
+  }
+  const allergens = normalizeAllergens(value);
+  if (allergens.some(item => !supportedAllergens.has(item))) {
+    throw new TwiggyError("BAD_PROFILE", "Unsupported allergen. Supported values: " + [...supportedAllergens].join(", "));
+  }
+  return allergens;
+}
+
 export interface User {
   id: string;
   email: string | null;
@@ -84,7 +98,7 @@ export class Auth {
       lat: p.lat ?? (cityChanged ? undefined : base?.lat) ?? c.lat,
       lng: p.lng ?? (cityChanged ? undefined : base?.lng) ?? c.lng,
       diet: diet as Diet,
-      allergens: p.allergens ? normalizeAllergens(p.allergens) : (base?.allergens ?? []),
+      allergens: profileAllergens(p.allergens, base?.allergens),
       budget: Math.round(budget),
     };
   }

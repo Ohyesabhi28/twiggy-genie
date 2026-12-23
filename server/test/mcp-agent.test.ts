@@ -8,7 +8,7 @@ import { fakeLLM, startServer, tool, type Script } from "./helpers.js";
 /* ───────── pure helpers ───────── */
 describe("agent helpers", () => {
   it("isAffirmative accepts bare yes and rejects edits", () => {
-    for (const y of ["yes", "Yes!", "yep", "ok", "okay sure", "go ahead", "place it", "yes please", "haan kar do", "confirm", "sounds good"]) assert.ok(isAffirmative(y), y);
+    for (const y of ["yes", "Yes!", "yep", "yes, confirm", "yes, place it", "go ahead", "place it", "yes please", "haan kar do", "confirm", "हाँ ऑर्डर कर दो"]) assert.ok(isAffirmative(y), y);
     for (const n of ["no", "yes but make it two", "order pizza", "yes and add a coke", "not yet", "wait", "swap the paneer", "hmm", "yes, place the order with extra cheese please now"]) assert.ok(!isAffirmative(n), n);
   });
   it("extractAllergens finds stated allergens", () => {
@@ -49,6 +49,12 @@ describe("MCP server", () => {
     const r: any = await c.callTool({ name, arguments: args });
     return { isError: !!r.isError, data: r.isError ? JSON.parse(r.content[0].text) : r.structuredContent };
   };
+
+  it("rejects incomplete approval phrases and casual feedback", () => {
+    for (const reply of ["looks", "great thanks", "looks good", "sounds good", "ok", "okay sure", "great", "perfect", "right", "theek hai", "ठीक है", "yes?", "yes 👎", "yes ... no", "haan, lekin ruk jao"]) {
+      assert.equal(isAffirmative(reply), false, reply);
+    }
+  });
 
   it("rejects unauthenticated requests with 401", async () => {
     const r = await fetch(S.url + "/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "x", version: "1" } } }) });

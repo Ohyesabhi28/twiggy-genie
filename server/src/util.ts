@@ -27,7 +27,8 @@ const ALLERGEN_SYNONYMS: Record<string, string> = {
 
 export function normalizeAllergen(a: string): string {
   const k = a.trim().toLowerCase().replace(/\s+/g, " ");
-  return ALLERGEN_SYNONYMS[k] ?? k.replace(/[\s-]+/g, "_");
+  const key = k.replace(/[\s-]+/g, "_");
+  return ALLERGEN_SYNONYMS[key] ?? key;
 }
 export function normalizeAllergens(list: unknown): string[] {
   if (!Array.isArray(list)) return [];
