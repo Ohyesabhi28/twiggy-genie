@@ -1,5 +1,12 @@
 # ![Twiggy Genie — Order food in a chat](docs/banner.svg)
 
+[![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-39764D?logo=nodedotjs&logoColor=white)](#run-locally)
+[![Next.js 15](https://img.shields.io/badge/Next.js-15-24212B?logo=nextdotjs&logoColor=white)](web/package.json)
+[![MCP tools](https://img.shields.io/badge/MCP-8_tools-67378D)](#connect-an-mcp-client)
+[![Strict evaluation at e369a04](https://img.shields.io/badge/strict_eval-40%2F40-23784E)](docs/strict-eval-e369a04.md)
+[![Architecture](https://img.shields.io/badge/docs-architecture-FFDA77)](ARCHITECTURE.md)
+[![Last commit](https://img.shields.io/github/last-commit/Ohyesabhi28/twiggy-genie?color=67378D)](https://github.com/Ohyesabhi28/twiggy-genie/commits/main/)
+
 Ask for *“a spicy vegetarian dinner under ₹300, delivered in 30 minutes.”* Genie searches menus, builds a cart, and shows the price and delivery estimate before you confirm. You can change the order in chat and follow its progress after checkout.
 
 **Orders and deliveries are simulated.** The catalog contains 120 restaurants and 3,000 dishes. Use the Next.js app or connect an AI assistant through the [Model Context Protocol (MCP)](#connect-an-mcp-client).
