@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import next from "next";
+import { chromium } from "playwright-core";
+
+let browser, server, app;
+before(async () => {
+  app = next({ dev: false });
+  await app.prepare();
+  server = createServer(app.getRequestHandler()).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  browser = await chromium.launch({ channel: "chrome" });
+});
+after(async () => {
+  await browser?.close();
+  server?.close();
+  await app?.close();
+});
+
+async function chat(t) {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  page.setDefaultTimeout(10000);
+  await page.addInitScript(() => localStorage.setItem("twiggy_token", "demo"));
+  const user = { id: "first", name: "Guest", city: "Bengaluru", diet: "veg", budget: 500, allergens: [] };
+  const cart = { restaurant: { name: "Sweet Corner" }, budget: 500, total: 544, within_budget: false,
+    items: [{ dish_id: "d1", name: "Dosa", quantity: 2, line_total: 544 }] };
+  const history = { messages: [] };
+  const replies = [];
+  await page.route("**/api/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/chat" || path === "/api/events") {
+      const events = path === "/api/chat" ? replies.shift() : [];
+      return route.fulfill({ contentType: "text/event-stream",
+        body: events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("") });
+    }
+    const data = { "/api/me": { user }, "/api/cart": cart, "/api/orders": { orders: [] }, "/api/chat/history": history };
+    return route.fulfill({ json: data[path] });
+  });
+  await page.goto("http://127.0.0.1:" + server.address().port);
+  const input = page.getByLabel("Message Genie");
+  await input.waitFor();
+  async function send(message, events) {
+    replies.push(events);
+    await input.fill(message);
+    const response = page.waitForResponse(r => r.url().endsWith("/api/chat"));
+    await input.press("Enter");
+    await response;
+    await page.locator('[aria-label="Message Genie"]:enabled').waitFor();
+  }
+  return { page, user, history, cart, send };
+}
+
+test("order budget follows streamed and restored previews, then falls back to profile", async t => {
+  const { page, history, cart, send } = await chat(t);
+  const over = page.locator("aside p.over");
+  assert.equal(await over.innerText(), "₹44 over budget");
+  const preview = { ...cart, budget: 300, expires_at: new Date(Date.now() + 60000).toISOString() };
+  const done = { type: "done", previewExpires: preview.expires_at };
+  await send("Isko do kar do", [{ type: "cart", cart }, { type: "preview", preview }, done]);
+  assert.equal(await over.innerText(), "₹244 over budget");
+  await send("great thanks", [done]);
+  assert.equal(await over.innerText(), "₹244 over budget");
+  history.preview = preview;
+  await page.reload();
+  assert.equal(await over.innerText(), "₹244 over budget");
+  await send("Change budget", [{ type: "preview", preview: { ...preview, budget: 600 } }, done]);
+  assert.equal(await over.count(), 0);
+  await send("Cancel preview", [{ type: "done" }]);
+  assert.equal(await over.innerText(), "₹44 over budget");
+});
+
+test("chat language survives reload and stays scoped to the signed-in user", async t => {
+  const { page, user } = await chat(t);
+  const picker = page.getByRole("combobox", { name: "Chat language" });
+  await picker.click();
+  await page.getByRole("option", { name: "Hinglish" }).click();
+  await page.reload();
+  assert.match(await picker.innerText(), /Hinglish/);
+  await page.getByRole("button", { name: "Bhejo" }).waitFor();
+  user.id = "second";
+  await page.reload();
+  assert.match(await picker.innerText(), /Auto/);
+});

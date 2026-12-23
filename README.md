@@ -53,6 +53,20 @@ One card updates as the restaurant accepts your order, prepares it and sends it 
 
 [View the full-resolution order tracking screenshot](docs/order-tracking.png)
 
+## Live browser walkthrough
+
+In Chrome on the [Vercel demo](https://twiggy-genie-delta-ten.vercel.app/), a synthetic voice recording went through a virtual microphone and the live transcription service. The draft preserved the ₹300 limit, 30-minute target, vegetarian preference and peanut restriction. Genie waited for the user to send it, then previewed one Mysore Masala Dosa from Sweet Corner 85 for ₹272 with a 25-minute ETA. Chrome reported speech playback without an error. Physical microphone and speaker quality were outside this test.
+
+In Hinglish, “Isko do kar do” changed the total to ₹544. Genie flagged the ₹300 limit. “Great thanks” left the order pending. Only after “haan order karo” and a second “haan” did Genie place the simulated order.
+
+| Placed | Accepted | Preparing | On the way | Delivered |
+|---|---|---|---|---|
+| 0 s | 2 s | 7 s | 35 s | 74 s |
+
+The tracker updated without a refresh. After reload, the delivered order remained in history and the cart was empty.
+
+The walkthrough exposed two display issues. The sidebar used the ₹500 profile default and the language reset on reload. The [Chrome regression tests](web/test/chat.test.mjs) now verify that the active ₹300 preview shows **₹244 over budget** and that Hinglish survives reload for the same user. Both checks passed locally against a production build with simulated API responses.
+
 ## Run locally
 
 Install Node.js 22.13+ and npm. Clone the repository and install both packages.
@@ -172,6 +186,8 @@ At [commit `2e41ff4`](https://github.com/Ohyesabhi28/twiggy-genie/commit/2e41ff4
 | Replay and isolation | Reusing the confirmation returned `CONFIRMATION_USED`. The original user still had one order in history and a second user had none. |
 
 ## Tests
+
+For the two browser regressions, install Google Chrome and run `npm ci`, `npm run build` and `npm test` from `web/`. The tests start a local server and require no Groq key.
 
 **177/177 server tests passed** across seven suites at `6726c04`, with no skips or cancellations. The [MCP regression test](server/test/round2.test.ts) covers tool discovery, stale rejection and recovery on an isolated local server.
 

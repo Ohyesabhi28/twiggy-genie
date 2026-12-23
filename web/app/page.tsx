@@ -234,7 +234,15 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
   const [loadFailed, setLoadFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [offline, setOffline] = useState(false);
-  const [language, setLanguage] = useState("auto");
+  const languageKey = "twiggy_language:" + user.id;
+  const [language, setLanguage] = useState<string>(() => {
+    const saved = localStorage.getItem(languageKey);
+    return saved === "hinglish" || saved === "english" ? saved : "auto";
+  });
+  // Feedback and second approvals keep the same preview across messages.
+  const activePreview = expires && msgs.findLast(m => m.preview?.expires_at === expires)?.preview;
+  const cartBudget = activePreview?.budget ?? cart?.budget ?? user.budget;
+  const overage = (cart?.total ?? 0) - cartBudget;
   const hi = language === "hinglish";
   const voice = useVoice(hi, setInput, API, token);
   const locked = busy || !loaded || voice.listening;
@@ -324,7 +332,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
     voice.setNotice("");
     const ac = new AbortController();
     request.current = ac;
-    setBusy(true); setInput(""); setExpires("");
+    setBusy(true); setInput("");
     const userId = idRef.current++;
     const replyId = idRef.current++;
     const patch = (fn: (m: Msg) => Msg) => setMsgs(all => all.map(m => m.id === replyId ? fn(m) : m));
@@ -351,7 +359,10 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
           case "tool_call": started = true; patch(m => ({ ...m, tools: [...m.tools, { id: e.id, name: e.name, args: e.args }] })); break;
           case "tool_result": patch(m => ({ ...m, tools: m.tools.map(x => x.id === e.id ? { ...x, ok: e.ok, summary: e.summary, result: e.result } : x) })); break;
           case "cart": setCart(e.cart); break;
-          case "preview": patch(m => ({ ...m, preview: e.preview })); break;
+          case "preview":
+            patch(m => ({ ...m, preview: e.preview }));
+            setExpires(e.preview.expires_at);
+            break;
           case "order": patch(m => ({ ...m, order: e.order })); upsertOrder(e.order, false); break;
           case "error": failure = e.message; break;
           case "done": complete = true; setExpires(e.previewExpires ?? ""); break;
@@ -360,6 +371,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
       if (!complete) throw new Error(failure || (hi ? "Connection toot gaya." : "The reply was interrupted."));
     } catch (e: any) {
       // Never automatically replay a message that may have changed the cart or placed an order.
+      setExpires("");
       const note = hi ? "Cart aur orders check karke hi dobara bhejein." : "Check your cart and orders before resending.";
       patch(m => ({ ...m, text: [m.text, `⚠ ${e.message} ${note}`].filter(Boolean).join("\n\n"),
         tools: m.tools.map(x => x.ok === undefined ? { ...x, ok: false, summary: "Interrupted" } : x) }));
@@ -406,7 +418,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
     <div className="shell">
       <header>
         <Brand />
-        <span className="muted profile">{user.city} · {user.diet} · {inr(user.budget)} budget</span>
+        <span className="muted profile">{user.city} · {user.diet} · {inr(user.budget)} default budget</span>
         <span className="grow" />
         <button className="ghost" disabled={locked} onClick={reset}>+ New chat</button>
         <button className="ghost" onClick={logout}>Log out</button>
@@ -449,7 +461,11 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
           <div className="speech">
             <Picker label="Chat language" value={language} disabled={locked}
               options={{auto:"Auto",english:"English",hinglish:"Hinglish"}}
-              onChange={v => { voice.silence(); setLanguage(v); }} />
+              onChange={v => {
+                voice.silence();
+                setLanguage(v);
+                localStorage.setItem(languageKey, v);
+              }} />
             <button type="button" className="ghost" disabled={locked} onClick={() => voice.record(input)}
               aria-label="Record up to 20 seconds for transcription by Groq"
               title="Send up to 20 seconds of recorded audio to Groq for transcription"><ChatIcon name="voice"/></button>
@@ -498,8 +514,9 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
                 <div className="line cartDish" key={i.dish_id}><span><b>{i.quantity} ×</b> {i.name}</span><span>{inr(i.line_total)}</span></div>
               ))}
               <div className="line deliveryFee"><span>Delivery fee</span><span>{cart.delivery_fee ? inr(cart.delivery_fee) : "Free"}</span></div>
-              <div className="line total"><span>Total</span><span className={cart.within_budget ? "" : "over"}>{inr(cart.total)}</span></div>
-              {!cart.within_budget && <p className="over">{inr(cart.total - cart.budget)} over budget</p>}
+              <div className="line"><span>Order budget</span><span>{inr(cartBudget)}</span></div>
+              <div className="line total"><span>Total</span><span className={overage > 0 ? "over" : ""}>{inr(cart.total)}</span></div>
+              {overage > 0 && <p className="over">{inr(overage)} over budget</p>}
             </>
           )}
         </div>
@@ -511,7 +528,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
         <div className="chatPrefs">
           <div className="customer">{user.name === "Eval user" ? "Guest" : user.name}</div>
           <div className="line"><span>Diet</span><b>{({veg:"Vegetarian", nonveg:"Non-veg", eggetarian:"Eggetarian", jain:"Jain"} as Record<string,string>)[user.diet] ?? user.diet}</b></div>
-          <div className="line"><span>Budget</span><b>{inr(user.budget)}</b></div>
+          <div className="line"><span>Profile budget</span><b>{inr(user.budget)}</b></div>
           <div className="line"><span>Allergens</span><b>{user.allergens.map(a => a.replace("_"," ")).join(", ") || "None selected"}</b></div>
         </div>
       </aside>
