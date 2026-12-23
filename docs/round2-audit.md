@@ -4,10 +4,11 @@ This review covers the AccioJobs brief and server revision `6726c04`. The organi
 
 ## Results
 
-| Check | Local result |
+| Check | Result |
 | --- | --- |
 | Independent offline suite | 126/126 |
 | All server tests, including independent suite | 177/177 |
+| [Live P0 checks on Render](#final-p0-checks) at `e43fe6e` | 13/13 |
 | Server typecheck | Passed |
 | Supplied strict suite | [40/40](strict-eval-6726c04.md) |
 | Production web build (earlier audit) | Passed |
@@ -60,7 +61,13 @@ The strict grader passed **40/40 (100%)** with **0 detected constraint violation
 
 GPT-OSS 20B hit its daily quota after six graded cases. Both that attempt and the first full 120B run (39/40) returned a stream error on intent 6, the Spice House 7 request. The final run started from scratch after fixing tree-nut aliases. GPT-OSS 120B passed cases 1-28 before reaching its daily request limit. Qwen 3.8 27B handled 29-40. The combined score includes each ID once and excludes ungraded quota errors and earlier runs.
 
-The 17 additional tests cover cases outside the supplied prompts. The earlier Render checks predate these fixes. Repeat both P0 scenarios after deployment.
+The 17 additional local tests cover cases outside the supplied prompts. After Render deployed [`e43fe6e`](https://github.com/Ohyesabhi28/twiggy-genie/commit/e43fe6e), **13/13 live checks passed** in 32.3 seconds with no skips. These checks used disposable profiles, the public chat and REST endpoints, and the official MCP SDK. Orders were simulated.
+
+| Live scenario | Passed | Assertions |
+|---|---:|---|
+| Ordinary checkout | 4/4 | After a preview, each of `looks`, `great thanks`, `sounds good` and `ठीक है` prompted a question. Order history stayed empty until `haan order karo` created exactly one order. |
+| High-value and over-budget checkout | 2/2 | With seven items on a ₹5,000 budget or two on a ₹500 budget, `great thanks` and `looks` left history empty. The first `yes` requested another approval. `looks good` still placed nothing. Only `yes, confirm` created one order. |
+| Profile and cart safety | 7/7 | `PUT /api/me` rejected `"peanut"`, `null`, `false`, `{}`, `["peanut",42]`, `[" "]` and `["dairy","peanutt"]` as allergen values with HTTP 400 and `BAD_PROFILE`. After each rejection, the full profile matched its previous state and MCP `add_to_cart` rejected a peanut dish with `ALLERGEN_VIOLATION`. |
 
 ## What failed and why
 

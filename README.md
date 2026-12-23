@@ -8,6 +8,7 @@
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-24212B?logo=nextdotjs&logoColor=white)](web/package.json)
 [![MCP tools](https://img.shields.io/badge/MCP-8_tools-67378D)](#connect-an-mcp-client)
 [![Server tests at 6726c04](https://img.shields.io/badge/server_tests-177%2F177-23784E)](#tests)
+[![Live P0 checks at e43fe6e](https://img.shields.io/badge/live_P0-13%2F13-23784E)](#live-p0-verification)
 [![Live MCP verification at 2e41ff4](https://img.shields.io/badge/live_MCP-8%2F8_verified-23784E)](#live-mcp-verification)
 [![Strict evaluation at 6726c04](https://img.shields.io/badge/strict_eval-40%2F40-23784E)](docs/strict-eval-6726c04.md)
 [![Architecture](https://img.shields.io/badge/docs-architecture-FFDA77)](ARCHITECTURE.md)
@@ -146,6 +147,18 @@ Check `isError` first. Successful calls return `structuredContent`. For commerce
 Genie asks again after feedback like "great thanks". Only explicit approval such as "yes" or "haan" advances checkout. Invalid allergen lists return HTTP 400 without changing the saved profile. Omit `allergens` to keep the list or send `[]` to clear it.
 
 Allergen/diet violations are rejected by the server for every client. `place_order` is impossible without a fresh, single-use, cart-bound confirmation id. Genie never even sees a `place_order` tool. Above ₹2,000 or over budget needs a second explicit yes. Injected restaurant text is stripped, and no tool can change the delivery address. See the table in [ARCHITECTURE.md](ARCHITECTURE.md#where-each-guardrail-lives-m5-in-code-not-the-prompt).
+
+## Live P0 verification
+
+**13/13 checks passed** against the public Render backend at [`e43fe6e`](https://github.com/Ohyesabhi28/twiggy-genie/commit/e43fe6e) using disposable profiles and simulated orders.
+
+| Scenario | Passed | Observed behavior |
+|---|---:|---|
+| Casual feedback | 4/4 | Genie asked again and placed no order until the user explicitly confirmed. |
+| High-value and over-budget orders | 2/2 | Feedback could not replace either of the two required approvals. |
+| Invalid allergen updates | 7/7 | The API rejected each update, preserved the entire profile and continued to block peanut dishes through MCP. |
+
+See the [technical audit](docs/round2-audit.md#final-p0-checks) for the inputs and assertions. These live checks are separate from the local test count.
 
 ## Live MCP verification
 
