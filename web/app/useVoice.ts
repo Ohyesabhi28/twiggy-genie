@@ -16,6 +16,25 @@ function recognition() {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 }
 
+function spokenText(text: string) {
+  return text.replace(/\*\*|⚠️?/g, "")
+    .replace(/₹\s*([\d,]+)/g, (_, amount: string) => amount.replaceAll(",", "") + " rupees")
+    .replace(/\bETA\s+(\d+)\s*min\b/gi, "Delivery in $1 minutes")
+    .replace(/(\d+)\s*×\s*/g, "$1 ")
+    .replace(/\s*·\s*/g, ". ")
+    .replace(/\s*\(Regular\)/gi, ", regular size")
+    .replace(/\b(ord_[\w-]+)\b/g, "").trim();
+}
+
+function preferredVoice(hindi: boolean, hinglish: boolean) {
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith(hindi ? "hi" : "en"));
+  const score = (v: SpeechSynthesisVoice) =>
+    (/natural|neural|premium|enhanced/i.test(v.name) ? 8 : 0) +
+    (/[-_]IN$/i.test(v.lang) ? (hinglish ? 12 : 4) : 0) +
+    (/Google/i.test(v.name) ? 3 : 0) + (/Heera/i.test(v.name) ? 1 : 0);
+  return voices.sort((a,b) => score(b) - score(a))[0];
+}
+
 export function useVoice(hinglish: boolean, setDraft: (text: string) => void, api: string, token: string) {
   const mic = useRef<Recognition | null>(null);
   const recording = useRef<AbortController | null>(null);
@@ -27,22 +46,37 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
   const [canSpeak, setCanSpeak] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
+  const worker = useRef<Worker | null>(null);
+  const audio = useRef<AudioContext | null>(null);
+  const timeout = useRef<number | undefined>(undefined);
 
   const silence = useCallback(() => {
-    if (!utterance.current) return;
-    utterance.current = null;
-    window.speechSynthesis.cancel();
+    if (utterance.current) {
+      utterance.current = null;
+      window.speechSynthesis.cancel();
+    }
+    if (audio.current) {
+      clearTimeout(timeout.current);
+      worker.current?.terminate();
+      worker.current = null;
+      void audio.current.close();
+      audio.current = null;
+      setNotice("");
+    }
     setSpeaking(false);
   }, []);
 
   useEffect(() => {
     setCanSpeak(!!window.speechSynthesis && !!window.SpeechSynthesisUtterance);
+    window.speechSynthesis?.getVoices();
     return () => {
       const active = mic.current;
       mic.current = null;
       active?.abort();
       recording.current?.abort();
       silence();
+      worker.current?.terminate();
+      worker.current = null;
     };
   }, [silence]);
 
@@ -142,12 +176,12 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
     }
   }
 
-  function read(text: string) {
-    if (speaking) { silence(); return; }
-    if (!canSpeak || !text) return;
-    setNotice("");
-    const speech = new SpeechSynthesisUtterance(text.replace(/\*\*|⚠/g, "").replace(/₹/g, " rupees "));
-    speech.lang = /[\u0900-\u097f]/.test(text) ? "hi-IN" : "en-IN";
+  function deviceVoice(text: string) {
+    const hindi = /[\u0900-\u097f]/.test(text);
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.voice = preferredVoice(hindi, hinglish) ?? null;
+    speech.lang = speech.voice?.lang ?? (hindi ? "hi-IN" : "en-IN");
+    speech.rate = 0.96;
     utterance.current = speech;
     speech.onend = speech.onerror = (event: Event) => {
       if (utterance.current !== speech) return;
@@ -159,5 +193,60 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
     window.speechSynthesis.speak(speech);
   }
 
-  return { listening, cloud, processing, record, dictate, canSpeak, speaking, read, silence, notice, setNotice };
+  function canUseNatural(reply: string) {
+    const text = spokenText(reply);
+    return !hinglish && !/[\u0900-\u097f]|\b(haan|kya|kar doon|hai|chahiye)\b/i.test(text) &&
+      text.length <= 300 && !!window.AudioContext && !!window.Worker;
+  }
+
+  function read(reply: string, natural: boolean) {
+    if (speaking) { silence(); return; }
+    const text = spokenText(reply);
+    if (!canSpeak || !text) return;
+    setNotice("");
+    // The local neural model is English-only. Never cut off a long reply.
+    if (!natural || !canUseNatural(reply)) return deviceVoice(text);
+
+    let ctx: AudioContext;
+    try { ctx = new AudioContext(); } catch { return deviceVoice(text); }
+    audio.current = ctx;
+    let nextStart = 0;
+    setSpeaking(true);
+    setNotice(worker.current ? "Preparing audio…" : "Loading natural voice… First download is about 100 MB.");
+    const fallback = () => {
+      if (audio.current !== ctx) return;
+      silence();
+      if (nextStart) setNotice("Playback interrupted. Tap read aloud to try again.");
+      else deviceVoice(text);
+    };
+    try {
+      void ctx.resume().catch(fallback);
+      worker.current ??= new Worker(new URL("./speech.worker.ts", import.meta.url));
+      timeout.current = window.setTimeout(fallback, 90000);
+      worker.current.onerror = fallback;
+      worker.current.onmessage = ({ data }) => {
+        if (audio.current !== ctx) return;
+        if (!data.samples?.length) return fallback();
+        clearTimeout(timeout.current);
+        setNotice("");
+        const source = ctx.createBufferSource();
+        source.buffer = ctx.createBuffer(1, data.samples.length, data.rate);
+        source.buffer.copyToChannel(data.samples, 0);
+        source.connect(ctx.destination);
+        if (!data.last) timeout.current = window.setTimeout(fallback, 30000);
+        else source.onended = () => {
+          if (audio.current !== ctx) return;
+          audio.current = null;
+          void ctx.close();
+          setSpeaking(false);
+        };
+        nextStart = Math.max(ctx.currentTime, nextStart);
+        source.start(nextStart);
+        nextStart += source.buffer.duration + 0.12;
+      };
+      worker.current.postMessage(text);
+    } catch { fallback(); }
+  }
+
+  return { listening, cloud, processing, record, dictate, canSpeak, canUseNatural, speaking, read, silence, notice, setNotice };
 }

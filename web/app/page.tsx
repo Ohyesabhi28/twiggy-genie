@@ -235,6 +235,8 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
   const [retry, setRetry] = useState(0);
   const [offline, setOffline] = useState(false);
   const languageKey = "twiggy_language:" + user.id;
+  const voiceKey = "twiggy_voice:" + user.id;
+  const [natural, setNatural] = useState(() => localStorage.getItem(voiceKey) === "natural");
   const [language, setLanguage] = useState<string>(() => {
     const saved = localStorage.getItem(languageKey);
     return saved === "hinglish" || saved === "english" ? saved : "auto";
@@ -469,7 +471,14 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
             <button type="button" className="ghost" disabled={locked} onClick={() => voice.record(input)}
               aria-label="Record up to 20 seconds for transcription by Groq"
               title="Send up to 20 seconds of recorded audio to Groq for transcription"><ChatIcon name="voice"/></button>
-            {voice.canSpeak && latest && <button type="button" className="ghost readReply" disabled={locked} onClick={() => voice.read(latest)}
+            {voice.canSpeak && latest && voice.canUseNatural(latest) &&
+              <Picker label="Read-aloud voice" value={natural ? "natural" : "device"} disabled={locked}
+                options={{device:"Device",natural:"Natural"}} onChange={v => {
+                  voice.silence();
+                  setNatural(v === "natural");
+                  localStorage.setItem(voiceKey, v);
+                }} />}
+            {voice.canSpeak && latest && <button type="button" className="ghost readReply" disabled={locked} onClick={() => voice.read(latest, natural)}
               aria-label={voice.speaking ? "Stop audio" : hi ? "Jawab suno" : "Read aloud"} title={voice.speaking ? "Stop audio" : hi ? "Jawab suno" : "Read aloud"}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 {voice.speaking ? <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/> : <path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12"/>}

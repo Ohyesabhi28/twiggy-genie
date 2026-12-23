@@ -110,6 +110,8 @@ In a second terminal at the repository root, run `npm run dev:web`. Open [localh
 
 ## Voice and Hinglish
 
+For short English replies, choose **Natural** beside the speaker button, then tap **Read aloud**. The first use downloads roughly 100 MB of Kokoro model and runtime files and can take over a minute. Speech is generated in the browser. **Device** starts faster and is the default. Genie remembers the selection per user in this browser. Hinglish, longer replies and unsupported devices use system voices.
+
 Select **Hinglish** for Hindi dictation and Roman-script Hinglish replies. **Auto** detects language from typed messages and uses Indian English for the mic. Try “Mujhe ₹300 ke andar kuch teekha chahiye, moongfali mat daalna” and then “Isko do kar do”.
 
 The default chat model is `openai/gpt-oss-20b`. Set `GROQ_MODEL` to override it and restart the API. Long Groq rate limits surface a retry message. A quantity edit on a single cart item and checkout confirmation can run without another model call.
@@ -187,7 +189,7 @@ At [commit `2e41ff4`](https://github.com/Ohyesabhi28/twiggy-genie/commit/2e41ff4
 
 ## Tests
 
-For the two browser regressions, install Google Chrome and run `npm ci`, `npm run build` and `npm test` from `web/`. The tests start a local server and require no Groq key.
+For the browser regressions, install Google Chrome and run `npm ci`, `npm run build` and `npm test` from `web/`. The tests start a local server and require no Groq key.
 
 **177/177 server tests passed** across seven suites at `6726c04`, with no skips or cancellations. The [MCP regression test](server/test/round2.test.ts) covers tool discovery, stale rejection and recovery on an isolated local server.
 

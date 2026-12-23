@@ -84,3 +84,21 @@ test("chat language survives reload and stays scoped to the signed-in user", asy
   await page.reload();
   assert.match(await picker.innerText(), /Auto/);
 });
+
+test("read aloud falls back to device speech with spoken prices and delivery times", async t => {
+  const { page, send } = await chat(t);
+  await page.evaluate(() => {
+    window.Worker = class { constructor() { throw new Error("Worker unavailable"); } };
+    speechSynthesis.speak = speech => { window.spoken = speech.text; };
+  });
+  await send("preview", [
+    { type: "text", delta: "2 × Dosa. ₹1,200 · ETA 25 min." },
+    { type: "done" },
+  ]);
+  await page.getByRole("combobox", { name: "Read-aloud voice" }).click();
+  await page.getByRole("option", { name: "Natural" }).click();
+  await page.getByRole("button", { name: "Read aloud" }).click();
+  assert.equal(await page.evaluate(() => window.spoken), "2 Dosa. 1200 rupees. Delivery in 25 minutes.");
+  await page.getByRole("button", { name: "Stop audio" }).click();
+  await page.getByRole("button", { name: "Read aloud" }).waitFor();
+});
