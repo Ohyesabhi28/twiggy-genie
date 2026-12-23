@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
+import { ChatIcon, type ChatIconName } from "./ChatIcon";
 import { useVoice } from "./useVoice";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787";
@@ -220,23 +221,6 @@ function AuthScreen({ onAuth }: { onAuth: (t: string, u: User) => void }) {
   );
 }
 
-const chatPaths = {
-  spicy: "M12 3c2 6-6 7-3 12 2-1 3-3 4-5 6 5 3 11-1 11a8 8 0 0 1-8-8c0-2 1-4 2-5 0 2 1 3 1 3s0-5 5-8Zm0 18c10 0 10-12 4-16 1 3 0 4 0 4",
-  lunch: "M3 12h18a9 9 0 0 1-18 0Zm5 9h8M6 12a5 5 0 0 1 5-5c1 0 3 1 3 5M11 7c-1-3-4-4-7-4 0 3 1 5 3 6m6-1c1-3 4-4 7-4 0 4-2 7-5 8",
-  dessert: "M5 12a7 7 0 0 1 14 0M4 12h16v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Zm4 4 4 6 4-6M12 5q0-3 3-3",
-  usual: "M3 12a9 9 0 1 1 2 6M3 6v6h6m3-5v5l3 2",
-  cart: "M3 8h18l-2 13H5L3 8Zm5 2V7a4 4 0 0 1 8 0v3",
-  orders: "M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm4 5h6m-6 4h6m-6 4h3",
-  voice: "M2 10v4m5-8v12m5-15v18m5-14v10m5-7v4",
-};
-
-function ChatIcon({ name }: { name: keyof typeof chatPaths }) {
-  return <svg className={`chatIcon ${name}`} width="20" height="20" viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d={chatPaths[name]} />
-  </svg>;
-}
-
 function Chat({ token, user, setUser, logout }: { token: string; user: User; setUser: (u: User) => void; logout: () => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [cart, setCart] = useState<any>(null);
@@ -401,7 +385,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
   const suggestions = useMemo(() => {
     const spicy = inr(Math.min(user.budget, 300));
     const sweet = inr(Math.min(user.budget, 150));
-    const s: {icon: keyof typeof chatPaths; text: string}[] = [
+    const s: {icon: ChatIconName; text: string}[] = [
       { icon:"spicy", text:hi ? `${spicy} mein kuch teekha, 30 minute mein` : `Something spicy under ${spicy} in 30 minutes` },
       { icon:"lunch", text:hi ? "Kuch halka dikhao" : "I’m in the mood for something light" },
       { icon:"dessert", text:hi ? `${sweet} tak kuch meetha` : `Something sweet for ${sweet} or less` },
