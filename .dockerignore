@@ -6,4 +6,5 @@ server/**
 !server/src/
 !server/src/**
 !server/data/
+server/data/*
 !server/data/*.json
