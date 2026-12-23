@@ -257,8 +257,10 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
     setOrders((p) => ({ ...p, [o.order_id]: o }));
     lastStatus.current[o.order_id] = o.status;
     if (announce && prev && prev !== o.status) {
-      const icon: Record<string, string> = { ACCEPTED: "✓", PREPARING: "👨‍🍳", OUT_FOR_DELIVERY: "🛵", DELIVERED: "🎉", CANCELLED: "✖️" };
-      setMsgs((m) => [...m, { id: idRef.current++, role: "event", text: `${icon[o.status] ?? "•"} ${o.restaurant.name}: order ${STAGE_LABEL[o.status].toLowerCase()}${o.status === "OUT_FOR_DELIVERY" ? ` · ~${o.eta_remaining_minutes} min left` : ""}`, tools: [] }]);
+      const id = idRef.current++;
+      setMsgs(messages => messages.some(m => m.order?.order_id === o.order_id)
+        ? messages
+        : [...messages, { id, role: "event", order: o, text: "", tools: [] }]);
     }
   }, []);
 
@@ -268,7 +270,11 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
     Promise.all([api("/api/chat/history", token), api("/api/cart", token), api("/api/orders", token)])
       .then(([h, c, o]) => {
         if (stale) return;
-        const history: Msg[] = h.messages.map((m: Msg) => ({ ...m, id: idRef.current++, tools: [] }));
+        const history: Msg[] = h.messages.map((m: Msg) => {
+          const ref = m.role === "assistant" && /^Order (\S+) (?:placed for|place ho gaya)/.exec(m.text);
+          const order = ref ? o.orders.find((entry: any) => entry.order_id === ref[1]) : undefined;
+          return { ...m, id: idRef.current++, tools: [], order };
+        });
         if (h.preview && Date.parse(h.preview.expires_at) > Date.now()) {
           history.push({ id: idRef.current++, role: "assistant", text: "", tools: [], preview: h.preview });
           setExpires(h.preview.expires_at);
@@ -418,7 +424,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
               <div className="chips">{suggestions.map(({icon,text}) => <button key={icon} disabled={locked} className="chip" onClick={() => send(text)}><ChatIcon name={icon}/>{text}<span aria-hidden="true">→</span></button>)}</div>
             </div>
           )}
-          {msgs.map((m) => <Bubble key={m.id} m={m} />)}
+          {msgs.map((m) => <Bubble key={m.id} m={m} order={m.order && (orders[m.order.order_id] ?? m.order)} />)}
           <div ref={endRef} />
         </div>
         {expires && !locked && (
@@ -527,7 +533,56 @@ function OrderCard({ o, onCancel }: { o: any; onCancel: () => void }) {
   );
 }
 
-function Bubble({ m }: { m: Msg }) {
+const deliveryStages = [
+  ["Order placed", "Order place ho gaya", "M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h4"],
+  ["Order accepted", "Order accept ho gaya", "M4 10v10h16V10M3 9l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Zm6 11v-5h6v5"],
+  ["Being prepared", "Khaana ban raha hai", "M3 16a9 9 0 0 1 18 0H3Zm-1 4h20M12 7V4m-2 0h4"],
+  ["On the way", "Raaste mein hai", "M2 6h12v11H9M3 17H2v-5m12-3h4l4 5v3h-1m-5 0h-2M1 9h7M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"],
+  ["Delivered", "Order deliver ho gaya", "M3 12l6 6L21 6"],
+] as const;
+
+function DeliveryCard({ order, hindi }: { order: any; hindi: boolean }) {
+  const current = STAGES.findIndex(stage => stage === order.status);
+  const cancelled = order.status === "CANCELLED";
+  const eta = order.eta_remaining_minutes ?? order.eta_minutes;
+  const title = cancelled ? (hindi ? "Order cancel ho gaya" : "Order cancelled")
+    : deliveryStages[current]?.[hindi ? 1 : 0] ?? order.status;
+  return (
+    <section className="deliveryCard" aria-label={order.restaurant.name + " order"}>
+      <div className="deliveryHeading"><strong>{order.restaurant.name}</strong><b>{inr(order.total)}</b></div>
+      <div className="deliveryItems">{order.items.map((item: any) => item.quantity + " × " + item.name).join(" · ")}</div>
+      <div className="deliveryStatus" role="status" aria-atomic="true">
+        {title}
+        {!cancelled && order.status !== "DELIVERED" && eta > 0 && <span>{hindi ? "Lagbhag " : "About "}{eta} min</span>}
+      </div>
+      {!cancelled && <ol className="deliverySteps">
+        {STAGES.map((stage, i) => (
+          <li key={stage} className={i <= current ? "reached" : ""} aria-current={i === current ? "step" : undefined}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={deliveryStages[i][2]} />
+            </svg>
+            <span>{STAGE_LABEL[stage]}</span>
+          </li>
+        ))}
+      </ol>}
+      <details><summary>Order details</summary>
+        <div>Order ID · {order.order_id}</div>
+        <div>{order.deliver_to}</div>
+      </details>
+    </section>
+  );
+}
+
+function Bubble({ m, order }: { m: Msg; order?: any }) {
+  if (order) return (
+    <div className="msg assistant">
+      <DeliveryCard order={order} hindi={m.text.includes("place ho gaya")} />
+      {m.tools.length > 0 && <details className="orderTrace">
+        <summary>Tool activity ({m.tools.length})</summary>
+        {m.tools.map(t => <ToolChip key={t.id} t={t} />)}
+      </details>}
+    </div>
+  );
   if (m.role === "event") return <div className="event">{m.text}</div>;
   return (
     <div className={`msg ${m.role}`}>
@@ -538,7 +593,6 @@ function Bubble({ m }: { m: Msg }) {
         <div className="thinking" role="status">Genie is thinking…</div>
       )}
       {m.preview && <PreviewCard p={m.preview} />}
-      {m.order && <div className="ok">✓ Order placed · {m.order.order_id} · ETA {m.order.eta_minutes} min</div>}
     </div>
   );
 }

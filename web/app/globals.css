@@ -338,3 +338,35 @@ button:enabled:hover { filter:brightness(.94); }
   .banner h2 { font-size:clamp(28px,8.8vw,38px); }
   .quick button { padding:8px; font-size:13px; }
 }
+
+/* A single live receipt for each order in chat. */
+.deliveryCard {
+  width:min(100%, 510px); padding:20px 22px 14px; background:white;
+  border:1px solid var(--line); border-radius:18px; overflow-wrap:anywhere;
+  box-shadow:0 4px 14px #48245408; container-type:inline-size;
+}
+.deliveryHeading,.deliveryStatus { display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.deliveryHeading { font-size:16px; color:#41234f; }
+.deliveryItems,.deliveryCard details,.orderTrace { color:var(--muted); font-size:13px; }
+.deliveryItems { margin-top:3px; }
+.deliveryStatus { margin:16px 0; padding-top:16px; border-top:1px solid #eee9ef; font-size:21px; font-weight:650; letter-spacing:-.6px; color:#482454; }
+.deliveryStatus span { color:var(--muted); font-size:13px; letter-spacing:0; font-weight:500; }
+.deliverySteps { padding:0; margin:0 max(-12px, -5%) 18px; list-style:none; display:flex; }
+.deliverySteps li { flex:1; min-width:0; display:grid; justify-items:center; position:relative; gap:6px; color:#756d79; font-size:12px; text-align:center; }
+.deliverySteps li + li::before { content:""; position:absolute; right:50%; width:100%; top:16px; height:2px; background:#ece7ef; transition:background .4s; }
+.deliverySteps svg { width:34px; height:34px; padding:8px; border-radius:50%; background:#f5f2f6; position:relative; z-index:1; }
+.deliverySteps .reached { color:#482454; font-weight:600; }
+.deliverySteps .reached::before,.deliverySteps .reached svg { background:#482454; color:white; }
+.deliverySteps [aria-current] svg { background:#ffda77; color:#41234f; box-shadow:0 0 0 3px white; }
+.deliverySteps li:last-child[aria-current] svg { background:#147641; color:white; }
+.deliveryCard details { border-top:1px solid #eee9ef; padding-top:10px; }
+.deliveryCard summary,.orderTrace summary { cursor:pointer; width:fit-content; font-weight:500; }
+.deliveryCard details[open] summary,.orderTrace[open] summary { margin-bottom:8px; }
+.orderTrace { padding:3px 4px; max-width:510px; }
+@container (max-width:375px) {
+  .deliverySteps li { font-size:10px; line-height:1.2; }
+  .deliverySteps span { max-width:100%; }
+  .deliveryStatus { font-size:18px; gap:4px; }
+}
+@media(max-width:520px) { .deliveryCard { padding:14px; } }
+@media(prefers-reduced-motion:reduce) { .deliverySteps li + li::before { transition:none; } }
