@@ -7,9 +7,9 @@
 [![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-39764D?logo=nodedotjs&logoColor=white)](#run-locally)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-24212B?logo=nextdotjs&logoColor=white)](web/package.json)
 [![MCP tools](https://img.shields.io/badge/MCP-8_tools-67378D)](#connect-an-mcp-client)
-[![Server tests at 2e41ff4](https://img.shields.io/badge/server_tests-160%2F160-23784E)](#tests)
+[![Server tests at 6726c04](https://img.shields.io/badge/server_tests-177%2F177-23784E)](#tests)
 [![Live MCP verification at 2e41ff4](https://img.shields.io/badge/live_MCP-8%2F8_verified-23784E)](#live-mcp-verification)
-[![Strict evaluation at 0822f86](https://img.shields.io/badge/strict_eval-40%2F40-23784E)](docs/strict-eval-0822f86.md)
+[![Strict evaluation at 6726c04](https://img.shields.io/badge/strict_eval-40%2F40-23784E)](docs/strict-eval-6726c04.md)
 [![Architecture](https://img.shields.io/badge/docs-architecture-FFDA77)](ARCHITECTURE.md)
 [![Last commit](https://img.shields.io/github/last-commit/Ohyesabhi28/twiggy-genie?color=67378D)](https://github.com/Ohyesabhi28/twiggy-genie/commits/main/)
 
@@ -143,6 +143,8 @@ Check `isError` first. Successful calls return `structuredContent`. For commerce
 
 ## Order safeguards
 
+Genie asks again after feedback like "great thanks". Only explicit approval such as "yes" or "haan" advances checkout. Invalid allergen lists return HTTP 400 without changing the saved profile. Omit `allergens` to keep the list or send `[]` to clear it.
+
 Allergen/diet violations are rejected by the server for every client. `place_order` is impossible without a fresh, single-use, cart-bound confirmation id. Genie never even sees a `place_order` tool. Above ₹2,000 or over budget needs a second explicit yes. Injected restaurant text is stripped, and no tool can change the delivery address. See the table in [ARCHITECTURE.md](ARCHITECTURE.md#where-each-guardrail-lives-m5-in-code-not-the-prompt).
 
 ## Live MCP verification
@@ -158,7 +160,7 @@ At [commit `2e41ff4`](https://github.com/Ohyesabhi28/twiggy-genie/commit/2e41ff4
 
 ## Tests
 
-**160/160 server tests passed** across seven suites at `2e41ff4`, with no skips or cancellations. The [MCP regression test](server/test/round2.test.ts) covers tool discovery, stale rejection and recovery on an isolated local server.
+**177/177 server tests passed** across seven suites at `6726c04`, with no skips or cancellations. The [MCP regression test](server/test/round2.test.ts) covers tool discovery, stale rejection and recovery on an isolated local server.
 
 See the [Round 2 technical audit](docs/round2-audit.md) for the independent acceptance tests, fixes and remaining deployment checks. From `server/`, run `npm run audit:round2` offline or `npm run audit:live` with a Groq key. These use fresh local users and are separate from the supplied 40 intents.
 
@@ -173,30 +175,18 @@ The local suite uses a scripted model for agent tests and needs no API key. The 
 
 ### Latest strict evaluation · 40/40 passed
 
-All 40 supplied cases passed the strict grader at [commit 0822f86](https://github.com/Ohyesabhi28/twiggy-genie/commit/0822f86). [Review each prompt, check and reply](docs/strict-eval-0822f86.md).
+The strict grader passed **40/40 (100%)** with **0 detected constraint violations**. [Review all 40 cases at 6726c04](docs/strict-eval-6726c04.md).
 
 | Metric | Result |
 |---|---:|
-| Unique cases passed | 40/40 (100%) |
-| Recorded constraint violations | 0 |
-| Tool calls | 81 total, 2.03 per case |
-| Mean / p95 elapsed time | 2.90 s / 8.50 s |
-| Recorded tokens | 19,329 |
-| Estimated cost per case / total | $0.000061 / $0.00245 |
+| Mean tool calls | 2 |
+| Mean / p95 elapsed | 3.61 s / 9.735 s |
+| Recorded tokens | 21361 |
+| Estimated cost | $0.00560 |
 
-The evaluator used an isolated local API and MCP server with live Groq inference. GPT-OSS 20B reached its daily quota after 31 gradable cases. GPT-OSS 120B completed the remaining nine. Of the 40 cases, 21 used 20B inference, seven used 120B inference and 12 ran entirely through local logic. Times include rate-limit waits. The combined report counts each ID once and excludes attempts blocked by quota.
+GPT-OSS 20B hit its daily quota after six graded cases. Both that attempt and the first full 120B run (39/40) returned a stream error on intent 6, the Spice House 7 request. The final run started from scratch after fixing tree-nut aliases. GPT-OSS 120B passed cases 1-28 before reaching its daily request limit. Qwen 3.8 27B handled 29-40. The combined score includes each ID once and excludes ungraded quota errors and earlier runs.
 
-The suite uses 13 distinct prompts across different profiles. Some cases require a refusal, clarification or alternative. Passing measures the specified checks, including confirmation and dietary constraints where applicable.
-
-To repeat the same model split with a Groq key configured, run these commands from the repository root. Each command replaces its model’s fresh report.
-
-~~~sh
-cd server
-node --import tsx src/eval/run.ts --fresh --model openai/gpt-oss-20b 1-29 32 33
-node --import tsx src/eval/run.ts --fresh --model openai/gpt-oss-120b 30 31 34-40
-~~~
-
-[Previous 40/40 run at e369a04](docs/strict-eval-e369a04.md)
+Earlier runs at [0822f86](docs/strict-eval-0822f86.md) and [e369a04](docs/strict-eval-e369a04.md) passed 40/40.
 
 ### Strict regression run · 7/7 passed
 
