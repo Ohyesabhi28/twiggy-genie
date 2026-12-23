@@ -79,6 +79,74 @@ function Brand() {
   </strong>
 }
 
+function Picker({ label, value, options, onChange, disabled, children }: {
+  label: string; value: string; options: Record<string, string>; onChange: (v: string) => void;
+  disabled?: boolean; children?: React.ReactNode;
+}) {
+  const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = "pick-" + label.replaceAll(" ", "-");
+  const keys = Object.keys(options);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const close = () => menu.current?.hidePopover();
+  const choose = (key: string) => { onChange(key); close(); };
+  const position = () => {
+    const box = trigger.current!.getBoundingClientRect();
+    const panel = menu.current!;
+    const width = Math.min(innerWidth - 24, Math.max(168, box.width));
+    const below = innerHeight - box.bottom;
+    const up = below < keys.length * 42 + 24 && box.top > below;
+    Object.assign(panel.style, {
+      width: width + "px", left: Math.max(12, Math.min(box.left, innerWidth - width - 12)) + "px",
+      top: up ? "auto" : box.bottom + 6 + "px", bottom: up ? innerHeight - box.top + 6 + "px" : "auto",
+      maxHeight: Math.max(48, (up ? box.top : below) - 18) + "px"
+    });
+  };
+  useEffect(() => {
+    if (!open) return;
+    if (disabled) close();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [open, disabled, keys.length]);
+  useEffect(() => {
+    if (open) menu.current?.children[active]?.scrollIntoView({ block: "nearest" });
+  }, [active, open]);
+  return <div className="picker">
+    {children && <span className="fieldTitle">{label}</span>}
+    <button ref={trigger} type="button" className="choice" role="combobox" aria-label={label}
+      aria-expanded={open} aria-controls={id} aria-activedescendant={open ? id + active : undefined}
+      disabled={disabled} popoverTarget={id} onBlur={close}
+      onKeyDown={e => {
+        if (open && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault(); choose(keys[active]); return;
+        }
+        const next = e.key === "ArrowDown" ? Math.min(keys.length - 1, active + 1)
+          : e.key === "ArrowUp" ? Math.max(0, active - 1)
+          : e.key === "Home" ? 0 : e.key === "End" ? keys.length - 1
+          : e.key.length === 1 && !e.ctrlKey && !e.metaKey ? keys.findIndex(k => options[k].toLowerCase().startsWith(e.key.toLowerCase())) : -1;
+        if (next < 0) return;
+        e.preventDefault();
+        if (!open) menu.current?.showPopover();
+        if (open || !e.key.startsWith("Arrow")) setActive(next);
+      }}>{children}{options[value]}</button>
+    <div id={id} ref={menu} popover="auto" role="listbox" aria-label={label} className="pickMenu"
+      onBeforeToggle={e => {
+        if (e.newState === "open") { position(); setActive(keys.indexOf(value)); }
+        setOpen(e.newState === "open");
+      }} onMouseDown={e => e.preventDefault()}>
+      {keys.map((k,i) => <div role="option" id={id+i} key={k} aria-selected={k === value}
+        className={active === i ? "active" : ""} onMouseMove={() => setActive(i)} onClick={() => choose(k)}>
+        {options[k]}{k === value && <span aria-hidden="true">✓</span>}
+      </div>)}
+    </div>
+  </div>;
+}
+
 function AuthScreen({ onAuth }: { onAuth: (t: string, u: User) => void }) {
   const [mode, setMode] = useState<"guest" | "login" | "signup">("guest");
   const [f, setF] = useState({ email: "", password: "", name: "", city: "Bengaluru", diet: "veg", allergens: [] as string[], budget: 500, address: "" });
@@ -102,13 +170,12 @@ function AuthScreen({ onAuth }: { onAuth: (t: string, u: User) => void }) {
   const profile = (
     <>
       <div className="places">
-        <label>City<span className="choice">
+        <Picker label="City" value={f.city} options={Object.fromEntries(CITIES.map(c => [c,c]))} onChange={v => set("city",v)}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-          <select value={f.city} onChange={(e) => set("city", e.target.value)}>{CITIES.map((c) => <option key={c}>{c}</option>)}</select></span></label>
-        <label>Diet<span className="choice">
+        </Picker>
+        <Picker label="Diet" value={f.diet} options={{veg:"Vegetarian",eggetarian:"Eggetarian",jain:"Jain",nonveg:"Non-veg"}} onChange={v => set("diet",v)}>
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M3 3v6h3V3M4.5 9v12M21 21V3q-4 4-3 10h3"/></svg>
-          <select value={f.diet} onChange={(e) => set("diet", e.target.value)}>
-          <option value="veg">Vegetarian</option><option value="eggetarian">Eggetarian</option><option value="jain">Jain</option><option value="nonveg">Non-veg</option></select></span></label>
+        </Picker>
       </div>
       <div className="budget">
         <label htmlFor="budget">Budget per order</label>
@@ -348,11 +415,9 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
         )}
         {offline && <div className="notice" role="status">Reconnecting to order updates…</div>}
         <div className="speech">
-          <select aria-label="Chat language" value={language} disabled={locked} onChange={e => { voice.silence(); setLanguage(e.target.value); }}>
-            <option value="auto">Auto · EN / HI</option>
-            <option value="english">English</option>
-            <option value="hinglish">Hinglish</option>
-          </select>
+          <Picker label="Chat language" value={language} disabled={locked}
+            options={{auto:"Auto · EN / HI",english:"English",hinglish:"Hinglish"}}
+            onChange={v => { voice.silence(); setLanguage(v); }} />
           <button type="button" className="ghost" disabled={locked} onClick={() => voice.record(input)}
             title="Send up to 20 seconds of recorded audio to Groq for transcription">Record with Groq</button>
           {voice.canSpeak && latest && <button className="ghost" disabled={locked} onClick={() => voice.read(latest)}>
