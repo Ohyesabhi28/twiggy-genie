@@ -427,34 +427,48 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
           </div>
         )}
         {offline && <div className="notice" role="status">Reconnecting to order updates…</div>}
-        <div className="chatDock">
-        <div className="speech">
-          <Picker label="Chat language" value={language} disabled={locked}
-            options={{auto:"Auto · EN / HI",english:"English",hinglish:"Hinglish"}}
-            onChange={v => { voice.silence(); setLanguage(v); }} />
-          <button type="button" className="ghost" disabled={locked} onClick={() => voice.record(input)}
-            title="Send up to 20 seconds of recorded audio to Groq for transcription"><ChatIcon name="voice"/>Record with Groq</button>
-          {voice.canSpeak && latest && <button className="ghost" disabled={locked} onClick={() => voice.read(latest)}>
-            {voice.speaking ? "Stop audio" : hi ? "Jawab suno" : "Read aloud"}
-          </button>}
-        </div>
-        {(voice.listening || voice.notice) && <div className="notice" role="status">
-          {voice.processing ? "Transcribing…" : voice.cloud ? "Recording for Groq · Tap stop to transcribe (20s max)" : voice.listening ? (hi ? "Sun raha hoon…" : "Listening…") : voice.notice}
-        </div>}
-        <form className="composer" onSubmit={e => { e.preventDefault(); send(input); }}>
-          <input value={input} onChange={e => { voice.setNotice(""); setInput(e.target.value); }} aria-label="Message Genie"
-            placeholder={hi ? "Genie ko batao…" : "Tell Genie what you want…"} disabled={locked} />
-          <button type="button" className="mic" disabled={busy || !loaded} aria-pressed={voice.listening}
-            aria-label={voice.listening ? "Stop listening" : "Dictate message"} title="Dictate a message for review"
-            onClick={() => voice.dictate(input)}>
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              {voice.listening ? <rect fill="currentColor" x="6" y="6" width="12" height="12" rx="2"/> :
-                <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
-            </svg>
-          </button>
-          <button className="primary" disabled={locked || !input.trim()}>{busy ? "…" : hi ? "Bhejo" : "Send"}</button>
+        <form className="chatDock" onSubmit={e => { e.preventDefault(); if (!locked) send(input); }}>
+          <textarea rows={1} value={input} onChange={e => { voice.setNotice(""); setInput(e.target.value); }}
+            aria-label="Message Genie" placeholder={hi ? "Aaj kya khaana hai?" : "What are you craving?"} disabled={locked}
+            onKeyDown={e => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                if (input.trim()) e.currentTarget.form?.requestSubmit();
+              }
+            }} />
+          {(voice.listening || voice.notice) && <div className="notice" role="status">
+            {voice.processing ? "Transcribing…" : voice.cloud ? "Recording for Groq · Tap stop to transcribe (20s max)" : voice.listening ? (hi ? "Sun raha hoon…" : "Listening…") : voice.notice}
+          </div>}
+          <div className="speech">
+            <Picker label="Chat language" value={language} disabled={locked}
+              options={{auto:"Auto",english:"English",hinglish:"Hinglish"}}
+              onChange={v => { voice.silence(); setLanguage(v); }} />
+            <button type="button" className="ghost" disabled={locked} onClick={() => voice.record(input)}
+              aria-label="Record up to 20 seconds for transcription by Groq"
+              title="Send up to 20 seconds of recorded audio to Groq for transcription"><ChatIcon name="voice"/></button>
+            {voice.canSpeak && latest && <button type="button" className="ghost readReply" disabled={locked} onClick={() => voice.read(latest)}
+              aria-label={voice.speaking ? "Stop audio" : hi ? "Jawab suno" : "Read aloud"} title={voice.speaking ? "Stop audio" : hi ? "Jawab suno" : "Read aloud"}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {voice.speaking ? <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/> : <path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12"/>}
+              </svg>
+            </button>}
+            <div className="sendActions">
+              <button type="button" className="mic" disabled={busy || !loaded} aria-pressed={voice.listening}
+                aria-label={voice.listening ? "Stop listening" : "Dictate message"} title="Dictate a message for review"
+                onClick={() => voice.dictate(input)}>
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  {voice.listening ? <rect fill="currentColor" x="6" y="6" width="12" height="12" rx="2"/> :
+                    <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
+                </svg>
+              </button>
+              <button type="submit" className="primary" aria-label={hi ? "Bhejo" : "Send"} title={hi ? "Bhejo" : "Send"} disabled={locked || !input.trim()}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 20V4m-7 7 7-7 7 7"/>
+                </svg>
+              </button>
+              </div>
+            </div>
         </form>
-        </div>
       </section>
 
       <aside>
