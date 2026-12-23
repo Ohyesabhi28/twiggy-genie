@@ -17,7 +17,15 @@ Ask for *“a spicy vegetarian dinner under ₹300, delivered in 30 minutes.”*
 
 **[Try the live demo](https://twiggy-genie-delta-ten.vercel.app/)** with a demo profile and ask *“₹300 ke andar kuch spicy veg dikhao.”* The free Render service may take a moment to wake up. Demo sessions and orders can reset when it restarts.
 
-![Twiggy Genie showing the demo profile, city, diet, budget and allergen controls](docs/welcome.png)
+## Screenshots
+
+### Set your food preferences
+
+![Landing page with Bengaluru, a vegetarian diet and a ₹500 budget selected, alongside optional allergen filters](docs/welcome.png)
+
+### Order by text or voice
+
+![Chat screen with lunch suggestions, English and Hindi language controls, a microphone and a receipt-style cart](docs/chat.png)
 
 ## Run locally
 
