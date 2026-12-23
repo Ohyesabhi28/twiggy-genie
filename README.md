@@ -7,6 +7,8 @@
 [![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-39764D?logo=nodedotjs&logoColor=white)](#run-locally)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-24212B?logo=nextdotjs&logoColor=white)](web/package.json)
 [![MCP tools](https://img.shields.io/badge/MCP-8_tools-67378D)](#connect-an-mcp-client)
+[![Server tests at 2e41ff4](https://img.shields.io/badge/server_tests-160%2F160-23784E)](#tests)
+[![Live MCP verification at 2e41ff4](https://img.shields.io/badge/live_MCP-8%2F8_verified-23784E)](#live-mcp-verification)
 [![Strict evaluation at 0822f86](https://img.shields.io/badge/strict_eval-40%2F40-23784E)](docs/strict-eval-0822f86.md)
 [![Architecture](https://img.shields.io/badge/docs-architecture-FFDA77)](ARCHITECTURE.md)
 [![Last commit](https://img.shields.io/github/last-commit/Ohyesabhi28/twiggy-genie?color=67378D)](https://github.com/Ohyesabhi28/twiggy-genie/commits/main/)
@@ -143,15 +145,29 @@ Check `isError` first. Successful calls return `structuredContent`. For commerce
 
 Allergen/diet violations are rejected by the server for every client. `place_order` is impossible without a fresh, single-use, cart-bound confirmation id. Genie never even sees a `place_order` tool. Above ₹2,000 or over budget needs a second explicit yes. Injected restaurant text is stripped, and no tool can change the delivery address. See the table in [ARCHITECTURE.md](ARCHITECTURE.md#where-each-guardrail-lives-m5-in-code-not-the-prompt).
 
+## Live MCP verification
+
+At [commit `2e41ff4`](https://github.com/Ohyesabhi28/twiggy-genie/commit/2e41ff4), the official TypeScript MCP SDK v1.32.3 exercised **all eight tools** against the [public Render endpoint](https://twiggy-genie-api-jxp6.onrender.com/mcp) over Streamable HTTP. The client called `listTools()` first to load the output schemas. Both rejected confirmations returned readable tool errors without an SDK schema exception.
+
+| Live check | Observed result |
+| --- | --- |
+| Search, menu and cart | A fresh demo user found restaurants, opened a menu and swapped a dish while keeping its quantity of two. |
+| Stale confirmation | Using the preview from before the swap returned `CONFIRMATION_STALE`. Order history was empty. |
+| Fresh confirmation | A new preview let the client place exactly one simulated order for the replacement dish, track it and cancel it. |
+| Replay and isolation | Reusing the confirmation returned `CONFIRMATION_USED`. The original user still had one order in history and a second user had none. |
+
 ## Tests
+
+**160/160 server tests passed** across seven suites at `2e41ff4`, with no skips or cancellations. The [MCP regression test](server/test/round2.test.ts) covers tool discovery, stale rejection and recovery on an isolated local server.
 
 See the [Round 2 technical audit](docs/round2-audit.md) for the independent acceptance tests, fixes and remaining deployment checks. From `server/`, run `npm run audit:round2` offline or `npm run audit:live` with a Groq key. These use fresh local users and are separate from the supplied 40 intents.
 
 ```bash
-npm test          #  auth/isolation, filters, guardrails, confirmation flow, simulator, real MCP client over HTTP, agent gating
+cd server
+npm test
 ```
 
-They use a scripted fake model, so they check the gating logic deterministically and need no API key.
+The local suite uses a scripted model for agent tests and needs no API key. The live MCP check above and the 40-intent evaluation below are separate runs.
 
 ## Evaluate the agent
 
