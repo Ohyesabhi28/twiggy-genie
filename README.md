@@ -1,5 +1,9 @@
 # ![Twiggy Genie — Order food in a chat](docs/banner.svg)
 
+[![Open live demo](https://img.shields.io/badge/Live_demo-Try_Genie-FFDA77?style=for-the-badge&labelColor=482454)](https://twiggy-genie-delta-ten.vercel.app/)
+[![Frontend on Vercel](https://img.shields.io/badge/Vercel-Frontend-24212B?style=for-the-badge&logo=vercel)](https://twiggy-genie-delta-ten.vercel.app/)
+[![API and MCP on Render](https://img.shields.io/badge/Render-API_%2B_MCP-67378D?style=for-the-badge&logo=render&logoColor=white)](https://twiggy-genie-api-jxp6.onrender.com/health)
+
 [![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-39764D?logo=nodedotjs&logoColor=white)](#run-locally)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-24212B?logo=nextdotjs&logoColor=white)](web/package.json)
 [![MCP tools](https://img.shields.io/badge/MCP-8_tools-67378D)](#connect-an-mcp-client)
@@ -10,6 +14,8 @@
 Ask for *“a spicy vegetarian dinner under ₹300, delivered in 30 minutes.”* Genie searches menus, builds a cart, and shows the price and delivery estimate before you confirm. You can change the order in chat and follow its progress after checkout.
 
 **Orders and deliveries are simulated.** The catalog contains 120 restaurants and 3,000 dishes. Use the Next.js app or connect an AI assistant through the [Model Context Protocol (MCP)](#connect-an-mcp-client).
+
+**[Try the live demo](https://twiggy-genie-delta-ten.vercel.app/)** with a demo profile and ask *“₹300 ke andar kuch spicy veg dikhao.”* The free Render service may take a moment to wake up. Demo sessions and orders can reset when it restarts.
 
 ![Twiggy Genie showing the demo profile, city, diet, budget and allergen controls](docs/welcome.png)
 
@@ -253,6 +259,8 @@ Each intent creates a fresh user through `/api/eval/token`, runs Genie against t
 Use the dry run to check the harness. Only a successful live run measures model quality. Check that requests completed and token usage was recorded before interpreting the scores. Cost estimates can be configured with `LLM_PRICE_IN` and `LLM_PRICE_OUT`.
 
 ## Deploy
+
+The [Vercel frontend](https://twiggy-genie-delta-ten.vercel.app/) uses one Render service for the [HTTP API](https://twiggy-genie-api-jxp6.onrender.com/health) and MCP. To [connect an MCP client](#connect-an-mcp-client) to the demo, replace `http://localhost:8787` in the token and MCP URLs with `https://twiggy-genie-api-jxp6.onrender.com`. The authenticated MCP endpoint is `https://twiggy-genie-api-jxp6.onrender.com/mcp`.
 
 - **API + MCP**: `Dockerfile` / `render.yaml` (any container host). Set `GROQ_API_KEY`, `SELF_MCP_URL=http://127.0.0.1:$PORT/mcp`. Mount a disk and set `DB_PATH` if state should survive restarts.
 - **Web**: Vercel, root `web/`, env `NEXT_PUBLIC_API_URL=https://<api host>`.
