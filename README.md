@@ -263,4 +263,4 @@ Use the dry run to check the harness. Only a successful live run measures model 
 The [Vercel frontend](https://twiggy-genie-delta-ten.vercel.app/) uses one Render service for the [HTTP API](https://twiggy-genie-api-jxp6.onrender.com/health) and MCP. To [connect an MCP client](#connect-an-mcp-client) to the demo, replace `http://localhost:8787` in the token and MCP URLs with `https://twiggy-genie-api-jxp6.onrender.com`. The authenticated MCP endpoint is `https://twiggy-genie-api-jxp6.onrender.com/mcp`.
 
 - **API + MCP**: `Dockerfile` / `render.yaml` (any container host). Set `GROQ_API_KEY`, `SELF_MCP_URL=http://127.0.0.1:$PORT/mcp`. Mount a disk and set `DB_PATH` if state should survive restarts.
-- **Web**: Vercel, root `web/`, env `NEXT_PUBLIC_API_URL=https://<api host>`.
+- **Web** — Vercel builds the Next.js app from `web/` on pushes to `main`. Set `NEXT_PUBLIC_API_URL` to the public API origin before building. Keep `GROQ_API_KEY` on Render.
