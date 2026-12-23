@@ -227,6 +227,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
   const [orders, setOrders] = useState<Record<string, any>>({});
   const [usuals, setUsuals] = useState<{ restaurant: string }[]>([]);
   const [input, setInput] = useState("");
+  const messageField = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
   const [expires, setExpires] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -428,7 +429,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
         )}
         {offline && <div className="notice" role="status">Reconnecting to order updates…</div>}
         <form className="chatDock" onSubmit={e => { e.preventDefault(); if (!locked) send(input); }}>
-          <textarea rows={1} value={input} onChange={e => { voice.setNotice(""); setInput(e.target.value); }}
+          <textarea ref={messageField} rows={1} value={input} onChange={e => { voice.setNotice(""); setInput(e.target.value); }}
             aria-label="Message Genie" placeholder={hi ? "Aaj kya khaana hai?" : "What are you craving?"} disabled={locked}
             onKeyDown={e => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -471,28 +472,41 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
         </form>
       </section>
 
-      <aside>
+      <aside aria-label="Cart and orders">
         <div className="panel">
-          <h3><ChatIcon name="cart"/>Your cart</h3>
-          {cart?.restaurant && <p><b>{cart.restaurant.name}</b></p>}
-          {!cart?.items?.length ? <p className="muted">Nothing added yet. You’ll see the total here before you confirm.</p> : (
+          <h3><ChatIcon name="cart"/>Your cart
+            {!!cart?.items?.length && !!cart.item_count && <small>{cart.item_count} {cart.item_count === 1 ? "item" : "items"}</small>}
+          </h3>
+          {!cart?.items?.length ? <div className="emptyCart">
+            <img src="/empty-cart.svg" width="204" height="136" alt=""/>
+            <strong>{hi ? "Cart khaali hai" : "Your cart is empty"}</strong>
+            <p>{hi ? "Genie se apne budget mein dishes poochho." : "Ask Genie for dishes within your budget in " + user.city + "."}</p>
+            <button className="primary" disabled={locked} onClick={() => {
+              if (!input.trim()) setInput(hi ? `${inr(user.budget)} ke andar kuch dishes dikhao` : `Show me dishes under ${inr(user.budget)}`);
+              messageField.current?.focus();
+            }}>{input.trim() ? (hi ? "Chat par jao" : "Continue in chat") : (hi ? "Genie se poochho" : "Ask Genie")} <span aria-hidden="true">→</span></button>
+          </div> : (
             <>
+              <div className="cartRestaurant"><b>{cart.restaurant?.name}</b><span>~{cart.eta_minutes} min</span></div>
               {cart.items.map((i: any) => (
-                <div className="line" key={i.dish_id}><span>{i.quantity}× {i.name}</span><span>{inr(i.line_total)}</span></div>
+                <div className="line cartDish" key={i.dish_id}><span><b>{i.quantity} ×</b> {i.name}</span><span>{inr(i.line_total)}</span></div>
               ))}
+              <div className="line deliveryFee"><span>Delivery fee</span><span>{cart.delivery_fee ? inr(cart.delivery_fee) : "Free"}</span></div>
               <div className="line total"><span>Total</span><span className={cart.within_budget ? "" : "over"}>{inr(cart.total)}</span></div>
-              <p className="muted small">ETA ~{cart.eta_minutes} min {cart.within_budget ? "" : `· over your ${inr(cart.budget)} budget`}</p>
+              {!cart.within_budget && <p className="over">{inr(cart.total - cart.budget)} over budget</p>}
             </>
           )}
         </div>
         <div className="panel">
           <h3><ChatIcon name="orders"/>Orders</h3>
-          {!orderList.length && <p className="muted">No orders yet</p>}
+          {!orderList.length && <p className="muted">Track your delivery here after checkout.</p>}
           {orderList.map((o: any) => <OrderCard key={o.order_id} o={o} onCancel={() => cancel(o.order_id)} />)}
         </div>
         <div className="chatPrefs">
-          <strong>{user.name}</strong>
-          <div>{user.allergens.length ? `Avoiding ${user.allergens.map(a => a.replace("_"," ")).join(", ")}` : "No allergens selected"}</div>
+          <div className="customer">{user.name === "Eval user" ? "Guest" : user.name}</div>
+          <div className="line"><span>Diet</span><b>{({veg:"Vegetarian", nonveg:"Non-veg", eggetarian:"Eggetarian", jain:"Jain"} as Record<string,string>)[user.diet] ?? user.diet}</b></div>
+          <div className="line"><span>Budget</span><b>{inr(user.budget)}</b></div>
+          <div className="line"><span>Allergens</span><b>{user.allergens.map(a => a.replace("_"," ")).join(", ") || "None selected"}</b></div>
         </div>
       </aside>
     </div>
