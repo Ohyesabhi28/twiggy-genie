@@ -21,7 +21,12 @@ Ask for *“a spicy vegetarian dinner under ₹300, delivered in 30 minutes.”*
 
 ### Set your food preferences
 
-![Landing page with Bengaluru, a vegetarian diet and a ₹500 budget selected, alongside optional allergen filters](docs/welcome.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/welcome.png">
+  <img src="docs/welcome.gif" alt="Twiggy Genie’s animated bowl beside the Quick demo form with Bengaluru, a vegetarian diet and a ₹500 budget selected">
+</picture>
+
+[View the full-resolution landing page screenshot](docs/welcome.png)
 
 ### Order by text or voice
 
