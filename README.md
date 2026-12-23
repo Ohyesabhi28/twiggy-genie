@@ -25,7 +25,7 @@ Ask for *“a spicy vegetarian dinner under ₹300, delivered in 30 minutes.”*
 
 ### Order by text or voice
 
-![Twiggy Genie chat with chilli, salad and cake icons beside meal suggestions, plus a shopping bag for the cart and a checklist for orders](docs/chat.png)
+![Twiggy Genie chat with illustrated meal suggestions, a receipt-style cart and a multiline message box with language, recording, dictation and send controls](docs/chat.png)
 
 ## Run locally
 
