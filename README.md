@@ -107,9 +107,36 @@ They use a scripted fake model, so they check the gating logic deterministically
 
 ## Evaluate the agent
 
+### Latest strict evaluation · 40/40 passed
+
+On 23 December 2026 UTC, all 40 cases passed the unchanged strict grader in a fresh run at [commit e369a04](https://github.com/Ohyesabhi28/twiggy-genie/commit/e369a04). [See every case, check and reply](docs/strict-eval-e369a04.md).
+
+| Metric | Result |
+|---|---:|
+| Cases passed | 40/40 (100%) |
+| Recorded constraint violations | 0 |
+| Mean tool calls per case | 2.00 |
+| Mean / p95 elapsed time | 4.15 s / 10.23 s |
+| Recorded tokens | 19,875 |
+| Estimated cost per case / total | $0.00011 / $0.0042 |
+
+Groq `openai/gpt-oss-120b` handled 28 cases. The other 12 used local logic for a single eligible dish, allergy refusals or empty-cart clarifications. No fallback model was needed. Times include rate-limit waits and local cases. Cost uses the evaluator’s estimates of $0.15 per million input tokens and $0.60 per million output tokens.
+
+All seven previous failures passed. Cases 1 and 2 reached a preview before confirmation. In five cities with no matching vegetarian Chinese dish, Genie kept the soy exclusion and offered a different cuisine without adding a substitute.
+
+The suite covers 40 scenarios using 13 distinct prompts. A pass means the specified checks succeeded. Some cases expect a clarification, refusal or alternative. The score does not measure how often users completed an order.
+
+To rerun from the repository root with a configured Groq key, use
+
+```sh
+cd server
+node --import tsx src/eval/run.ts --fresh --model openai/gpt-oss-120b 1-40
+```
+
+
 ### Strict regression run · 7/7 passed
 
-All seven failures from the 33/40 run passed the unchanged strict grader. **No constraint violations were recorded.** The other 33 cases have not been rerun since these changes.
+All seven failures from the 33/40 run passed the unchanged strict grader. **No constraint violations were recorded.** The subsequent full run above covers all 40 cases.
 
 | Case | Request | Verified outcome |
 |---|---|---|
@@ -132,7 +159,7 @@ cd server
 node --import tsx src/eval/run.ts --fresh --model qwen/qwen3.8-27b 1 2 10 17 24 31 38
 ```
 
-### Latest full run · 33/40 passed (82.5%)
+### Previous full run · 33/40 passed (82.5%)
 
 The stricter grader evaluated all 40 cases from scratch on 2026-12-22 UTC at commit `792f459`. Groq `openai/gpt-oss-120b` handled 29 cases. The other 11 used local allergy or cart rules. [View all 40 results](docs/strict-eval-40.md).
 
