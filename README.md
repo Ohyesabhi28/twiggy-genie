@@ -27,10 +27,12 @@ Ask for *“a spicy vegetarian dinner under ₹300, delivered in 30 minutes.”*
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/chat.png">
-  <img src="docs/chat.gif" alt="Twiggy Genie chat with steam rising from the bowl, animated meal suggestions, a swinging shopping bag and a checkmark drawing itself beside Orders">
+  <img src="docs/chat.gif" alt="Animated Twiggy Genie chat with meal suggestions, an itemized cart showing the delivery fee and total, and a separate order with a progress tracker and estimated arrival time">
 </picture>
 
-[View the full-resolution still](docs/chat.png)
+You can keep shopping while an order is on its way. **Your cart** shows the next order’s items, delivery fee and total. **Orders** tracks the confirmed order from placement to delivery.
+
+[View the full-resolution chat and sidebar screenshot](docs/chat.png)
 
 ## Run locally
 
