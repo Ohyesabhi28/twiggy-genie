@@ -214,7 +214,7 @@ function AuthScreen({ onAuth }: { onAuth: (t: string, u: User) => void }) {
         {mode !== "login" && profile}
         {mode === "signup" && <label>Delivery address<input value={f.address} placeholder={`Home, ${f.city}`} onChange={(e) => set("address", e.target.value)} /></label>}
         {err && <p className="err" role="alert">{err}</p>}
-        <button className="primary" disabled={busy}>{busy ? "…" : mode === "login" ? "Log in" : mode === "signup" ? "Create account" : "Start ordering"} <span aria-hidden="true">→</span></button>
+        <button type="submit" className="primary" disabled={busy}>{busy ? "…" : mode === "login" ? "Log in" : mode === "signup" ? "Create account" : "Start ordering"} <span aria-hidden="true">→</span></button>
         {mode === "guest" && <small>No account needed · Orders are simulated</small>}
       </form>
     </main>
@@ -305,7 +305,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
         delay = Math.min(30000, delay * 2);
       }
     }
-    connect();
+    void connect();
     return () => { clearTimeout(timer); ac.abort(); };
   }, [loaded, token, upsertOrder]);
 
@@ -428,7 +428,7 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
           </div>
         )}
         {offline && <div className="notice" role="status">Reconnecting to order updates…</div>}
-        <form className="chatDock" onSubmit={e => { e.preventDefault(); if (!locked) send(input); }}>
+        <form className="chatDock" onSubmit={e => { e.preventDefault(); if (!locked) void send(input); }}>
           <textarea ref={messageField} rows={1} value={input} onChange={e => { voice.setNotice(""); setInput(e.target.value); }}
             aria-label="Message Genie" placeholder={hi ? "Aaj kya khaana hai?" : "What are you craving?"} disabled={locked}
             onKeyDown={e => {

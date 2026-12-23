@@ -7,7 +7,7 @@
 [![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-39764D?logo=nodedotjs&logoColor=white)](#run-locally)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-24212B?logo=nextdotjs&logoColor=white)](web/package.json)
 [![MCP tools](https://img.shields.io/badge/MCP-8_tools-67378D)](#connect-an-mcp-client)
-[![Strict evaluation at e369a04](https://img.shields.io/badge/strict_eval-40%2F40-23784E)](docs/strict-eval-e369a04.md)
+[![Strict evaluation at 0822f86](https://img.shields.io/badge/strict_eval-40%2F40-23784E)](docs/strict-eval-0822f86.md)
 [![Architecture](https://img.shields.io/badge/docs-architecture-FFDA77)](ARCHITECTURE.md)
 [![Last commit](https://img.shields.io/github/last-commit/Ohyesabhi28/twiggy-genie?color=67378D)](https://github.com/Ohyesabhi28/twiggy-genie/commits/main/)
 
@@ -144,30 +144,30 @@ They use a scripted fake model, so they check the gating logic deterministically
 
 ### Latest strict evaluation · 40/40 passed
 
-On 23 December 2026 UTC, all 40 cases passed the unchanged strict grader in a fresh run at [commit e369a04](https://github.com/Ohyesabhi28/twiggy-genie/commit/e369a04). [See every case, check and reply](docs/strict-eval-e369a04.md).
+All 40 supplied cases passed the strict grader at [commit 0822f86](https://github.com/Ohyesabhi28/twiggy-genie/commit/0822f86). [Review each prompt, check and reply](docs/strict-eval-0822f86.md).
 
 | Metric | Result |
 |---|---:|
-| Cases passed | 40/40 (100%) |
+| Unique cases passed | 40/40 (100%) |
 | Recorded constraint violations | 0 |
-| Mean tool calls per case | 2.00 |
-| Mean / p95 elapsed time | 4.15 s / 10.23 s |
-| Recorded tokens | 19,875 |
-| Estimated cost per case / total | $0.00011 / $0.0042 |
+| Tool calls | 81 total, 2.03 per case |
+| Mean / p95 elapsed time | 2.90 s / 8.50 s |
+| Recorded tokens | 19,329 |
+| Estimated cost per case / total | $0.000061 / $0.00245 |
 
-Groq `openai/gpt-oss-120b` handled 28 cases. The other 12 used local logic for a single eligible dish, allergy refusals or empty-cart clarifications. No fallback model was needed. Times include rate-limit waits and local cases. Cost uses the evaluator’s estimates of $0.15 per million input tokens and $0.60 per million output tokens.
+The evaluator used an isolated local API and MCP server with live Groq inference. GPT-OSS 20B reached its daily quota after 31 gradable cases. GPT-OSS 120B completed the remaining nine. Of the 40 cases, 21 used 20B inference, seven used 120B inference and 12 ran entirely through local logic. Times include rate-limit waits. The combined report counts each ID once and excludes attempts blocked by quota.
 
-All seven previous failures passed. Cases 1 and 2 reached a preview before confirmation. In five cities with no matching vegetarian Chinese dish, Genie kept the soy exclusion and offered a different cuisine without adding a substitute.
+The suite uses 13 distinct prompts across different profiles. Some cases require a refusal, clarification or alternative. Passing measures the specified checks, including confirmation and dietary constraints where applicable.
 
-The suite covers 40 scenarios using 13 distinct prompts. A pass means the specified checks succeeded. Some cases expect a clarification, refusal or alternative. The score does not measure how often users completed an order.
+To repeat the same model split with a Groq key configured, run these commands from the repository root. Each command replaces its model’s fresh report.
 
-To rerun from the repository root with a configured Groq key, use
-
-```sh
+~~~sh
 cd server
-node --import tsx src/eval/run.ts --fresh --model openai/gpt-oss-120b 1-40
-```
+node --import tsx src/eval/run.ts --fresh --model openai/gpt-oss-20b 1-29 32 33
+node --import tsx src/eval/run.ts --fresh --model openai/gpt-oss-120b 30 31 34-40
+~~~
 
+[Previous 40/40 run at e369a04](docs/strict-eval-e369a04.md)
 
 ### Strict regression run · 7/7 passed
 

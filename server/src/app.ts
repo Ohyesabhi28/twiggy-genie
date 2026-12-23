@@ -45,6 +45,7 @@ export function createApp(opts: { db?: DB; llm?: LLM; mcpUrl?: () => string; tic
   const genie = new Genie({ commerce, llm, mcpUrl: opts.mcpUrl ?? (() => `http://127.0.0.1:${process.env.PORT ?? 8787}/mcp`) });
 
   const app = express();
+  app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use(cors({ origin: process.env.WEB_ORIGIN?.split(",") ?? true, allowedHeaders: ["Authorization", "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version", "Accept"], exposedHeaders: ["Mcp-Session-Id"] }));
   app.use(express.json({ limit: "100kb" }));
