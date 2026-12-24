@@ -116,21 +116,19 @@ The browser downloads audio only. Vercel prepares the model at build time, while
 
 ### Speech latency
 
-Measured on 24 December 2026 at commit `9860ac4` in desktop Chrome (headless, automated by Playwright) against the live Vercel Hobby site and Render API. One run per voice, after the speech function had been warmed. "First audio" is the time from the click to the moment Web Audio playback was scheduled; it was not checked by ear.
+Measured on 24 December 2026 at commit `2ffde34` in desktop Chrome (headless, automated by Playwright) against the live Vercel Hobby site and Render API, one run per voice. "First audio" is the time from the click to the moment Web Audio playback was scheduled; it was not checked by ear.
 
-| Reply | Bella first audio | Natural first audio |
-| --- | ---: | ---: |
-| Common clip ("I am hungry") | 0.45 s | 0.43 s |
-| Order preview, first play | 15.0 s | 14.3 s |
-| Order preview, replay | 14.9 s | 14.1 s |
+| Read aloud tapped | Bella first audio / pause | Natural first audio / pause |
+| --- | --- | --- |
+| Common clip ("I am hungry") | 0.43 s / none | 0.42 s / none |
+| Order preview, immediately | 14.4 s / 14.8 s | 13.6 s / 15.2 s |
+| Order preview, after 10 s | 8.5 s / 24.7 s | 3.5 s / 22.8 s |
+| Order preview, after 40 s | 0.08 s / 0.12 s | 0.08 s / 0.12 s |
+| Replay | 0.02 s / 0.12 s | 0.02 s / 0.12 s |
 
-- Order previews play in two halves. The second half was not ready when the first ended, leaving a silent pause of 14–18 s.
-- Playback finished 43–47 s after the click.
-- Speech synthesis took 13–14 s for the first half (about 5–6 s of audio) and 19 s for the second (about 8 s). Three further direct Bella requests gave the same times.
-- No model or voice weights were downloaded by the browser, and no playback fell back to the device voice. Stop worked while preparing and while playing, and the voice choice survived a reload.
-- The warm-up request took 2.9 s on the first visit after deployment.
+"Pause" is the silence between the two halves of a preview. The 10-second case used a longer, two-item preview. Synthesis takes about 13 s for the first half and 19 s or more for the second, so a listener who taps soon after the reply still waits, and personalized speech meets the 1–3 s target only when the audio was already generated. **Device** voices are the choice when speed matters. No model weights were downloaded by the browser and no playback fell back to the device voice.
 
-Personalized speech misses the 1–3 s target by a wide margin on this CPU-only setup. **Device** voices remain the fast option. Meeting the target with a neural voice would need a GPU-backed or hosted speech service.
+Each preview costs roughly 30–50 s of function CPU time. Vercel Hobby includes 4 hours of Active CPU a month, and [going over pauses the deployment](https://vercel.com/docs/functions/usage-and-pricing).
 
 Select **Hinglish** for Hindi dictation and Roman-script Hinglish replies. **Auto** detects language from typed messages and uses Indian English for the mic. Try “Mujhe ₹300 ke andar kuch teekha chahiye, moongfali mat daalna” and then “Isko do kar do”.
 
