@@ -110,9 +110,20 @@ In a second terminal at the repository root, run `npm run dev:web`. Open [localh
 
 ## Voice and Hinglish
 
-For short English replies, choose **Bella** or **Natural** beside the speaker button, then tap **Read aloud**. Both voices have pre-generated clips for ten common prompts. Personalized replies use Kokoro Bella or Heart on your device. Genie loads the voice and model in parallel, reads order details in sentences and puts budget warnings before the confirmation question.
+For short English replies, choose **Bella** or **Natural** beside the speaker button, then tap **Read aloud**. Both voices have pre-generated clips for ten common prompts. For personalized speech, the browser sends the reply and bearer token to the web app's same-origin `POST /api/speech` endpoint. The endpoint checks the latest assistant reply against the authenticated chat history, runs Kokoro Bella or Heart on the server and returns private WAV audio. Order previews use two requests so playback can begin before the full narration is ready.
 
-The browser generates speech locally. Loading the model for the first time downloads roughly 100 MB and can take over a minute. **Device** is the default. Genie remembers the selection per user in this browser. Hinglish, longer replies and unsupported devices use system voices.
+The browser downloads audio only. Vercel prepares the model at build time, while a local development server downloads the weights on first use. No separate speech API key is required. Choosing Bella or Natural also warms up the speech function. **Device** is the default. Genie remembers the selection per user in this browser. Hinglish, longer replies and unsupported devices use system voices.
+
+### Speech latency
+
+Measured on 24 December 2026 on a Vercel Hobby preview (1 vCPU), for the two halves of one order preview. The benchmark build skipped the chat-history check and was timed with `vercel curl`, so these figures are **not** browser click-to-audio times.
+
+| Voice | First half: request / synthesis / audio | Second half: request / synthesis / audio |
+| --- | --- | --- |
+| Bella | 8.0–9.5 s / 6.0–6.6 s / 5.7 s | 9.6–10.4 s / 8.1–8.7 s / 7.8 s |
+| Natural | 7.9 s / 6.1 s / 5.1 s | 9.5 s / 7.9 s / 7.5 s |
+
+Personalized speech therefore starts well after the 1–3 s target, and there can be a pause of a few seconds between the two halves. Pre-generated clips for common prompts avoid synthesis entirely. Reaching 1–3 s for personalized replies would need a GPU-backed or hosted speech service.
 
 Select **Hinglish** for Hindi dictation and Roman-script Hinglish replies. **Auto** detects language from typed messages and uses Indian English for the mic. Try “Mujhe ₹300 ke andar kuch teekha chahiye, moongfali mat daalna” and then “Isko do kar do”.
 

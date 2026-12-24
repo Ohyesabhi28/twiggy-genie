@@ -106,32 +106,43 @@ for (const name of ["Bella", "Natural"]) test(`a fixed ${name} prompt plays with
   assert.equal(await page.evaluate(() => !!(window.usedDevice || window.modelRequested)), false);
 });
 
-test("Bella connects preview details and keeps the budget warning before confirmation", async t => {
+test("the speech API rejects missing credentials and unsupported voices", async () => {
+  const url = "http://127.0.0.1:" + server.address().port + "/api/speech";
+  assert.equal((await fetch(url, { method: "POST" })).status, 401);
+  assert.equal((await fetch(url)).status, 401);
+  const response = await fetch(url, { method: "POST", headers: { authorization: "Bearer demo" },
+    body: JSON.stringify({ narrator: "unknown", reply: "Hello", part: 0 }) });
+  assert.equal(response.status, 400);
+});
+
+test("Bella sends both parts to the speech API without requesting model weights", async t => {
   const { page, send } = await chat(t);
-  await page.evaluate(() => {
-    window.Worker = class {
-      postMessage(data) { if (data.text) window.previewSpeech = data; }
-      terminate() {}
-    };
+  const requests = [];
+  const weights = [];
+  page.on("request", req => { if (/\.onnx|\.wasm|af_bella\.bin/.test(req.url())) weights.push(req.url()); });
+  await page.route("**/api/speech", route => {
+    if (route.request().method() === "GET") return route.fulfill({ status: 204 });
+    requests.push([route.request().headers().authorization, route.request().postDataJSON()]);
+    return route.fulfill({ path: "public/voice/bella/mood.wav", contentType: "audio/wav" });
   });
   const delta = "Sweet Corner: 2 × Dosa (Regular). ₹544 · 25 min · Home, Bengaluru. Shall I place it?\n\n⚠ ₹544 exceeds ₹300 budget.";
   await send("make it two", [{ type: "text", delta }, { type: "done" }]);
   await page.getByRole("combobox", { name: "Read-aloud voice" }).click();
   await page.getByRole("option", { name: "Bella" }).click();
+  const response = page.waitForResponse(r => r.url().endsWith("/api/speech") && r.request().postDataJSON()?.part === 1);
   await page.getByRole("button", { name: "Read aloud" }).click();
-  const speech = await page.evaluate(() => window.previewSpeech);
-  assert.equal(speech.narrator, "bella");
-  assert.match(speech.text, /2 regular Dosa from Sweet Corner.*544 rupees, with delivery to Home, Bengaluru in about 25 minutes/);
-  assert.match(speech.text, /over your budget of 300 rupees\. Shall I place it\?$/);
+  await response;
+  assert.deepEqual(requests, [0, 1].map(part => ["Bearer demo", {reply: delta, narrator: "bella", part}]));
+  assert.deepEqual(weights, []);
   await page.getByRole("button", { name: "Stop audio" }).click();
 });
 
 test("read aloud falls back to device speech with spoken prices and delivery times", async t => {
   const { page, send } = await chat(t);
   await page.evaluate(() => {
-    window.Worker = class { constructor() { throw new Error("Worker unavailable"); } };
     speechSynthesis.speak = speech => { window.spoken = speech.text; };
   });
+  await page.route("**/api/speech", route => route.fulfill({ status: 503 }));
   await send("preview", [
     { type: "text", delta: "2 × Dosa. ₹1,200 · ETA 25 min." },
     { type: "done" },
@@ -139,6 +150,7 @@ test("read aloud falls back to device speech with spoken prices and delivery tim
   await page.getByRole("combobox", { name: "Read-aloud voice" }).click();
   await page.getByRole("option", { name: "Natural" }).click();
   await page.getByRole("button", { name: "Read aloud" }).click();
+  await page.waitForFunction(() => !!window.spoken);
   assert.equal(await page.evaluate(() => window.spoken), "2 Dosa. 1200 rupees. Delivery in 25 minutes.");
   await page.getByRole("button", { name: "Stop audio" }).click();
   await page.getByRole("button", { name: "Read aloud" }).waitFor();
