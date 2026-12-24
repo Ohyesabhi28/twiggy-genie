@@ -1,0 +1,25 @@
+# Render's free instance sleeps when idle. Ping it so visitors do not hit a cold start.
+# GitHub may start scheduled runs late, so this lowers the risk without removing it.
+name: Keep API awake
+
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping health endpoint
+        run: >
+          curl --fail --silent --show-error --max-time 60
+          --retry 4 --retry-delay 20 --retry-all-errors
+          https://twiggy-genie-api-jxp6.onrender.com/health
