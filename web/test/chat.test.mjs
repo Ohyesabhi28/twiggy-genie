@@ -105,6 +105,26 @@ test("a fixed Natural prompt plays without downloading the model or using device
   assert.equal(await page.evaluate(() => !!(window.usedDevice || window.modelRequested)), false);
 });
 
+test("Bella connects preview details and keeps the budget warning before confirmation", async t => {
+  const { page, send } = await chat(t);
+  await page.evaluate(() => {
+    window.Worker = class {
+      postMessage(data) { if (data.text) window.previewSpeech = data; }
+      terminate() {}
+    };
+  });
+  const delta = "Sweet Corner: 2 × Dosa (Regular). ₹544 · 25 min · Home, Bengaluru. Shall I place it?\n\n⚠ ₹544 exceeds ₹300 budget.";
+  await send("make it two", [{ type: "text", delta }, { type: "done" }]);
+  await page.getByRole("combobox", { name: "Read-aloud voice" }).click();
+  await page.getByRole("option", { name: "Bella" }).click();
+  await page.getByRole("button", { name: "Read aloud" }).click();
+  const speech = await page.evaluate(() => window.previewSpeech);
+  assert.equal(speech.narrator, "bella");
+  assert.match(speech.text, /2 regular Dosa from Sweet Corner.*544 rupees, with delivery to Home, Bengaluru in about 25 minutes/);
+  assert.match(speech.text, /over your budget of 300 rupees\. Shall I place it\?$/);
+  await page.getByRole("button", { name: "Stop audio" }).click();
+});
+
 test("read aloud falls back to device speech with spoken prices and delivery times", async t => {
   const { page, send } = await chat(t);
   await page.evaluate(() => {

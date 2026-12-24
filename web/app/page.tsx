@@ -236,7 +236,10 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
   const [offline, setOffline] = useState(false);
   const languageKey = "twiggy_language:" + user.id;
   const voiceKey = "twiggy_voice:" + user.id;
-  const [natural, setNatural] = useState(() => localStorage.getItem(voiceKey) === "natural");
+  const [narrator, setNarrator] = useState<string>(() => {
+    const saved = localStorage.getItem(voiceKey);
+    return saved === "natural" || saved === "bella" ? saved : "device";
+  });
   const [language, setLanguage] = useState<string>(() => {
     const saved = localStorage.getItem(languageKey);
     return saved === "hinglish" || saved === "english" ? saved : "auto";
@@ -250,8 +253,8 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
   const locked = busy || !loaded || voice.listening;
   const latest = [...msgs].reverse().find(m => m.role === "assistant" && !m.streaming && m.text)?.text;
   useEffect(() => {
-    if (natural && latest && !locked) voice.prepare(latest);
-  }, [natural, latest, locked, hi]);
+    if (narrator !== "device" && latest && !locked) voice.prepare(latest, narrator);
+  }, [narrator, latest, locked, hi]);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
@@ -475,13 +478,13 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
               aria-label="Record up to 20 seconds for transcription by Groq"
               title="Send up to 20 seconds of recorded audio to Groq for transcription"><ChatIcon name="voice"/></button>
             {voice.canSpeak && latest && voice.canUseNatural(latest) &&
-              <Picker label="Read-aloud voice" value={natural ? "natural" : "device"} disabled={locked}
-                options={{device:"Device",natural:"Natural"}} onChange={v => {
+              <Picker label="Read-aloud voice" value={narrator} disabled={locked}
+                options={{device:"Device",natural:"Natural",bella:"Bella"}} onChange={v => {
                   voice.silence();
-                  setNatural(v === "natural");
+                  setNarrator(v);
                   localStorage.setItem(voiceKey, v);
                 }} />}
-            {voice.canSpeak && latest && <button type="button" className="ghost readReply" disabled={locked} onClick={() => voice.read(latest, natural)}
+            {voice.canSpeak && latest && <button type="button" className="ghost readReply" disabled={locked} onClick={() => voice.read(latest, narrator)}
               aria-label={voice.speaking ? "Stop audio" : hi ? "Jawab suno" : "Read aloud"} title={voice.speaking ? "Stop audio" : hi ? "Jawab suno" : "Read aloud"}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 {voice.speaking ? <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/> : <path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12"/>}

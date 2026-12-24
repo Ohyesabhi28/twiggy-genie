@@ -2,27 +2,29 @@ import { KokoroTTS } from "kokoro-js";
 
 let model: Promise<KokoroTTS> | undefined;
 // Populate Kokoro's voice cache in parallel with model initialization.
-async function preloadHeart() {
-  const url = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/af_heart.bin";
+async function preloadVoice(voice: string) {
+  const url = `https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/${voice}.bin`;
   const cache = await caches.open("kokoro-voices");
   if (!await cache.match(url)) await cache.add(url);
 }
 
-self.onmessage = async ({ data }: MessageEvent<string>) => {
+self.onmessage = async ({ data }: MessageEvent<{ text: string; narrator: string }>) => {
   try {
-    if (!model) void preloadHeart().catch(() => {}); // The library can still fetch on demand.
+    const voice = data.narrator === "bella" ? "af_bella" : "af_heart";
+    if (!model) void preloadVoice(voice).catch(() => {});
     model ??= KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
       dtype: "q8", device: "wasm",
     });
-    if (!data) {
+    if (!data.text) {
       await model.catch(() => { model = undefined; });
       return;
     }
     const tts = await model;
-    const phrases = data.split(/(?<=[.!?])\s+/);
-    for (const [i, phrase] of phrases.entries()) {
-      const clip = await tts.generate(phrase, { voice: "af_heart", speed: 1.03 });
-      self.postMessage({ samples: clip.audio, rate: clip.sampling_rate, last: i === phrases.length - 1 });
+    // Keep price, destination and ETA together so the voice can phrase them naturally.
+    const phrases = data.text.split(/(?<=\.) (?=That's \d+ rupees, with delivery)/);
+    for (const [index, phrase] of phrases.entries()) {
+      const clip = await tts.generate(phrase, { voice, speed: 1 });
+      self.postMessage({ samples: clip.audio, rate: clip.sampling_rate, last: index === phrases.length - 1 });
     }
   } catch (error) {
     console.warn("Neural voice unavailable", error);

@@ -17,8 +17,18 @@ function recognition() {
 }
 
 function spokenText(text: string) {
+  // Keep the visual receipt intact. Only narrate the known preview format.
+  const preview = /^([^:\n]+): (\d+ × .+?)\. ₹([\d,]+) · (\d+) min · (.+?)\. Shall I place it\?([\s\S]*)$/.exec(text);
+  if (preview) {
+    const [, restaurant, items, total, minutes, address, warnings] = preview;
+    const dishes = items.replace(/, (?=\d+ × )/g, " and ")
+      .replace(/(\d+) × ([^,]+?) \(Regular\)/gi, "$1 regular $2")
+      .replace(/(\d+) × /g, "$1 ").replace(/ +/g, " ").trim();
+    text = `You've got ${dishes} from ${restaurant}. That's ₹${total}, with delivery to ${address} in about ${minutes} minutes.${warnings} Shall I place it?`;
+  }
   return text.replace(/\*\*|⚠️?/g, "")
-    .replace(/₹\s*([\d,]+)/g, (_, amount: string) => amount.replaceAll(",", "") + " rupees")
+    .replace(/₹\d+ exceeds (₹\d+) budget\./g, "That's over your budget of $1.")
+    .replace(/₹\s*(\d+(?:,\d+)*)/g, (_, amount: string) => amount.replaceAll(",", "") + " rupees")
     .replace(/\bETA\s+(\d+)\s*min\b/gi, "Delivery in $1 minutes")
     .replace(/(\d+)\s*×\s*/g, "$1 ")
     .replace(/\s*·\s*/g, ". ")
@@ -217,8 +227,8 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
       text.length <= 300 && !!window.AudioContext && !!window.Worker;
   }
 
-  function prepare(reply: string) {
-    if (worker.current || recordings.has(reply.trim()) || !canUseNatural(reply)) return;
+  function prepare(reply: string, narrator: string) {
+    if (worker.current || (narrator === "natural" && recordings.has(reply.trim())) || !canUseNatural(reply)) return;
     try {
       const pending = createWorker();
       worker.current = pending;
@@ -226,30 +236,33 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
         if (worker.current === pending) worker.current = null;
         pending.terminate();
       };
-      pending.postMessage("");
+      pending.postMessage({ text: "", narrator });
     } catch { /* Retry on play, with device speech as the fallback. */ }
   }
 
-  function read(reply: string, natural: boolean) {
+  function read(reply: string, narrator: string) {
     if (speaking) { silence(); return; }
     const text = spokenText(reply);
     if (!canSpeak || !text) return;
     setNotice("");
     // The local neural model is English-only. Never cut off a long reply.
-    if (!natural || !canUseNatural(reply)) return deviceVoice(text);
+    if (narrator === "device" || !canUseNatural(reply)) return deviceVoice(text);
 
     let ctx: AudioContext;
     try { ctx = new AudioContext({sampleRate: 24000}); } catch { return deviceVoice(text); }
     audio.current = ctx;
     let nextStart = 0;
     setSpeaking(true);
-    const recordingId = recordings.get(reply.trim());
+    const recordingId = narrator === "natural" && recordings.get(reply.trim());
     setNotice(recordingId || worker.current ? "Preparing audio…" : "Loading natural voice… First download is about 100 MB.");
     const fallback = () => {
       if (audio.current !== ctx) return;
       silence();
       if (nextStart) setNotice("Playback interrupted. Tap read aloud to try again.");
-      else deviceVoice(text);
+      else {
+        setNotice("Using your device voice because the selected voice couldn't load.");
+        deviceVoice(text);
+      }
     };
     const play = (buffer: AudioBuffer, last: boolean) => {
       if (audio.current !== ctx) return;
@@ -258,7 +271,7 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(ctx.destination);
-      if (!last) timeout.current = window.setTimeout(fallback, 30000);
+      if (!last) timeout.current = window.setTimeout(fallback, 90000);
       else source.onended = () => {
         if (audio.current !== ctx) return;
         audio.current = null;
@@ -288,7 +301,7 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
         buffer.copyToChannel(data.samples, 0);
         play(buffer, data.last);
       };
-      worker.current.postMessage(text);
+      worker.current.postMessage({ text, narrator });
     } catch { fallback(); }
   }
 

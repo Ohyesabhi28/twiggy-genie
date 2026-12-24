@@ -110,7 +110,9 @@ In a second terminal at the repository root, run `npm run dev:web`. Open [localh
 
 ## Voice and Hinglish
 
-For short English replies, choose **Natural** beside the speaker button, then tap **Read aloud**. Ten common prompts use small, pre-generated Kokoro Heart clips. For personalized replies, selecting Natural starts loading the model and voice in parallel. The browser generates speech locally, with roughly 100 MB of downloads on first use. This can take over a minute. **Device** is the default. Genie remembers the selection per user in this browser. Hinglish, longer replies and unsupported devices use system voices.
+For short English replies, choose **Bella** or **Natural** beside the speaker button, then tap **Read aloud**. Bella uses Kokoro Bella for every reply. Natural uses Kokoro Heart, with small pre-generated clips for ten common prompts. Genie reads order details in sentences and puts budget warnings before the confirmation question.
+
+The browser generates speech locally. Loading the model for the first time downloads roughly 100 MB and can take over a minute. **Device** is the default. Genie remembers the selection per user in this browser. Hinglish, longer replies and unsupported devices use system voices.
 
 Select **Hinglish** for Hindi dictation and Roman-script Hinglish replies. **Auto** detects language from typed messages and uses Indian English for the mic. Try “Mujhe ₹300 ke andar kuch teekha chahiye, moongfali mat daalna” and then “Isko do kar do”.
 
