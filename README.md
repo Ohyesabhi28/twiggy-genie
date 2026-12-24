@@ -112,7 +112,7 @@ In a second terminal at the repository root, run `npm run dev:web`. Open [localh
 
 For short English replies, choose **Bella** or **Natural** beside the speaker button, then tap **Read aloud**. Both voices have pre-generated clips for ten common prompts. For personalized speech, the browser sends the reply and bearer token to the web app's same-origin `POST /api/speech` endpoint. The endpoint checks the latest assistant reply against the authenticated chat history, runs Kokoro Bella or Heart on the server and returns private WAV audio. Order previews use two requests so playback can begin before the full narration is ready.
 
-The browser downloads audio only. Vercel prepares the model at build time, while a local development server downloads the weights on first use. No separate speech API key is required. Choosing Bella or Natural also warms up the speech function. **Device** is the default. Genie remembers the selection per user in this browser. Hinglish, longer replies and unsupported devices use system voices.
+The browser downloads audio only. Vercel prepares the model at build time, while a local development server downloads the weights on first use. No separate speech API key is required. Choosing Bella or Natural warms up the speech function, and an order preview is generated as soon as it appears. The audio is kept for replay. This spends Vercel CPU time even if nobody taps **Read aloud**. **Device** is the default. Genie remembers the selection per user in this browser. Hinglish, longer replies and unsupported devices use system voices.
 
 ### Speech latency
 

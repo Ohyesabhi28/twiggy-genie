@@ -254,6 +254,9 @@ function Chat({ token, user, setUser, logout }: { token: string; user: User; set
   const latest = [...msgs].reverse().find(m => m.role === "assistant" && !m.streaming && m.text)?.text;
   const { warm } = voice;
   useEffect(() => { if (narrator !== "device") warm(); }, [narrator, warm]);
+  useEffect(() => {
+    if (narrator !== "device" && latest && !locked) voice.prepare(latest, narrator);
+  }, [narrator, latest, locked]);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {

@@ -115,7 +115,7 @@ test("the speech API rejects missing credentials and unsupported voices", async 
   assert.equal(response.status, 400);
 });
 
-test("Bella sends both parts to the speech API without requesting model weights", async t => {
+test("a Bella order preview is generated before the click and reused", async t => {
   const { page, send } = await chat(t);
   const requests = [];
   const weights = [];
@@ -127,14 +127,19 @@ test("Bella sends both parts to the speech API without requesting model weights"
   });
   const delta = "Sweet Corner: 2 × Dosa (Regular). ₹544 · 25 min · Home, Bengaluru. Shall I place it?\n\n⚠ ₹544 exceeds ₹300 budget.";
   await send("make it two", [{ type: "text", delta }, { type: "done" }]);
+  const ready = page.waitForResponse(r => r.url().endsWith("/api/speech") && r.request().postDataJSON()?.part === 1);
   await page.getByRole("combobox", { name: "Read-aloud voice" }).click();
   await page.getByRole("option", { name: "Bella" }).click();
-  const response = page.waitForResponse(r => r.url().endsWith("/api/speech") && r.request().postDataJSON()?.part === 1);
-  await page.getByRole("button", { name: "Read aloud" }).click();
-  await response;
-  assert.deepEqual(requests, [0, 1].map(part => ["Bearer demo", {reply: delta, narrator: "bella", part}]));
+  await ready;
+  const expected = [0, 1].map(part => ["Bearer demo", {reply: delta, narrator: "bella", part}]);
+  assert.deepEqual(requests, expected);
+  for (let play = 0; play < 2; play++) {
+    await page.getByRole("button", { name: "Read aloud" }).click();
+    await page.getByRole("button", { name: "Stop audio" }).waitFor();
+    await page.getByRole("button", { name: "Read aloud" }).waitFor();
+  }
+  assert.deepEqual(requests, expected);
   assert.deepEqual(weights, []);
-  await page.getByRole("button", { name: "Stop audio" }).click();
 });
 
 test("read aloud falls back to device speech with spoken prices and delivery times", async t => {

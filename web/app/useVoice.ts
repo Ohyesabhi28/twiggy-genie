@@ -53,6 +53,7 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
   const playback = useRef<AbortController | null>(null);
   const audio = useRef<AudioContext | null>(null);
+  const speech = useRef<{ key: string; controller: AbortController; parts: Promise<ArrayBuffer>[] } | null>(null);
 
   const silence = useCallback(() => {
     if (utterance.current) {
@@ -80,6 +81,8 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
       silence();
       playback.current?.abort();
       playback.current = null;
+      speech.current?.controller.abort();
+      speech.current = null;
     };
   }, [silence]);
 
@@ -207,6 +210,41 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
     void fetch("/api/speech", { headers: { Authorization: "Bearer " + token } }).catch(() => {});
   }, [token]);
 
+  // Server audio for the latest reply. Kept after Stop so replay does not synthesize again.
+  function synthesize(reply: string, narrator: string) {
+    const key = narrator + "\n" + reply.trim();
+    if (speech.current?.key === key) return speech.current.parts;
+    speech.current?.controller.abort();
+    const controller = new AbortController();
+    let previous: Promise<unknown> = Promise.resolve();
+    // One part at a time, so the first is always generated first.
+    const parts = speechParts(spokenText(reply)).map((_, part) => {
+      const request = previous.then(async () => {
+        const response = await fetch("/api/speech", {
+          method: "POST", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90000)]),
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ reply: reply.trim(), narrator, part }),
+        });
+        if (!response.ok) throw new Error("Speech unavailable");
+        return response.arrayBuffer();
+      });
+      previous = request;
+      return request;
+    });
+    const entry = { key, controller, parts };
+    speech.current = entry;
+    // Forget failures so the next tap tries again.
+    void Promise.all(parts).catch(() => { if (speech.current === entry) speech.current = null; });
+    return parts;
+  }
+
+  // Order previews take the longest to generate, so start before the tap.
+  function prepare(reply: string, narrator: string) {
+    if (!recordings.has(reply.trim()) && canUseNatural(reply) && speechParts(spokenText(reply)).length > 1) {
+      synthesize(reply, narrator);
+    }
+  }
+
   function read(reply: string, narrator: string) {
     if (speaking) { silence(); return; }
     const text = spokenText(reply);
@@ -252,24 +290,22 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
     async function load() {
       await ctx.resume();
       const folder = narrator === "bella" ? "/voice/bella/" : "/voice/";
-      const parts = recordingId ? [text] : speechParts(text);
+      const parts = recordingId
+        ? [fetch(folder + recordingId + ".wav", { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) })
+            .then(response => {
+              if (!response.ok) throw new Error("Speech unavailable");
+              return response.arrayBuffer();
+            })]
+        : synthesize(reply, narrator);
       for (let part = 0; part < parts.length; part++) {
+        // Decoding detaches its input, so keep the cached copy intact.
+        const buffer = await ctx.decodeAudioData((await parts[part]).slice(0));
         if (controller.signal.aborted) return;
-        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(recordingId ? 8000 : 90000)]);
-        const response = recordingId
-          ? await fetch(folder + recordingId + ".wav", { signal })
-          : await fetch("/api/speech", {
-              method: "POST", signal,
-              headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-              body: JSON.stringify({ reply: reply.trim(), narrator, part }),
-            });
-        if (!response.ok) throw new Error("Speech unavailable");
-        const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
         play(buffer, part === parts.length - 1);
       }
     }
     void load().catch(fallback);
   }
 
-  return { listening, cloud, processing, record, dictate, canSpeak, canUseNatural, speaking, warm, read, silence, notice, setNotice };
+  return { listening, cloud, processing, record, dictate, canSpeak, canUseNatural, speaking, warm, prepare, read, silence, notice, setNotice };
 }
