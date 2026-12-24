@@ -116,14 +116,21 @@ The browser downloads audio only. Vercel prepares the model at build time, while
 
 ### Speech latency
 
-Measured on 24 December 2026 on a Vercel Hobby preview (1 vCPU), for the two halves of one order preview. The benchmark build skipped the chat-history check and was timed with `vercel curl`, so these figures are **not** browser click-to-audio times.
+Measured on 24 December 2026 at commit `9860ac4` in desktop Chrome (headless, automated by Playwright) against the live Vercel Hobby site and Render API. One run per voice, after the speech function had been warmed. "First audio" is the time from the click to the moment Web Audio playback was scheduled; it was not checked by ear.
 
-| Voice | First half: request / synthesis / audio | Second half: request / synthesis / audio |
-| --- | --- | --- |
-| Bella | 8.0–9.5 s / 6.0–6.6 s / 5.7 s | 9.6–10.4 s / 8.1–8.7 s / 7.8 s |
-| Natural | 7.9 s / 6.1 s / 5.1 s | 9.5 s / 7.9 s / 7.5 s |
+| Reply | Bella first audio | Natural first audio |
+| --- | ---: | ---: |
+| Common clip ("I am hungry") | 0.45 s | 0.43 s |
+| Order preview, first play | 15.0 s | 14.3 s |
+| Order preview, replay | 14.9 s | 14.1 s |
 
-Personalized speech therefore starts well after the 1–3 s target, and there can be a pause of a few seconds between the two halves. Pre-generated clips for common prompts avoid synthesis entirely. Reaching 1–3 s for personalized replies would need a GPU-backed or hosted speech service.
+- Order previews play in two halves. The second half was not ready when the first ended, leaving a silent pause of 14–18 s.
+- Playback finished 43–47 s after the click.
+- Speech synthesis took 13–14 s for the first half (about 5–6 s of audio) and 19 s for the second (about 8 s). Three further direct Bella requests gave the same times.
+- No model or voice weights were downloaded by the browser, and no playback fell back to the device voice. Stop worked while preparing and while playing, and the voice choice survived a reload.
+- The warm-up request took 2.9 s on the first visit after deployment.
+
+Personalized speech misses the 1–3 s target by a wide margin on this CPU-only setup. **Device** voices remain the fast option. Meeting the target with a neural voice would need a GPU-backed or hosted speech service.
 
 Select **Hinglish** for Hindi dictation and Roman-script Hinglish replies. **Auto** detects language from typed messages and uses Indian English for the mic. Try “Mujhe ₹300 ke andar kuch teekha chahiye, moongfali mat daalna” and then “Isko do kar do”.
 
