@@ -228,7 +228,7 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
   }
 
   function prepare(reply: string, narrator: string) {
-    if (worker.current || (narrator === "natural" && recordings.has(reply.trim())) || !canUseNatural(reply)) return;
+    if (worker.current || recordings.has(reply.trim()) || !canUseNatural(reply)) return;
     try {
       const pending = createWorker();
       worker.current = pending;
@@ -253,7 +253,7 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
     audio.current = ctx;
     let nextStart = 0;
     setSpeaking(true);
-    const recordingId = narrator === "natural" && recordings.get(reply.trim());
+    const recordingId = recordings.get(reply.trim());
     setNotice(recordingId || worker.current ? "Preparing audio…" : "Loading natural voice… First download is about 100 MB.");
     const fallback = () => {
       if (audio.current !== ctx) return;
@@ -286,7 +286,8 @@ export function useVoice(hinglish: boolean, setDraft: (text: string) => void, ap
       void ctx.resume().catch(fallback);
       if (recordingId) {
         timeout.current = window.setTimeout(fallback, 8000);
-        void fetch("/voice/" + recordingId + ".wav")
+        const folder = narrator === "bella" ? "/voice/bella/" : "/voice/";
+        void fetch(folder + recordingId + ".wav")
           .then(r => r.arrayBuffer()).then(bytes => ctx.decodeAudioData(bytes))
           .then(buffer => play(buffer, true)).catch(fallback);
         return;

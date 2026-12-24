@@ -85,8 +85,9 @@ test("chat language survives reload and stays scoped to the signed-in user", asy
   assert.match(await picker.innerText(), /Auto/);
 });
 
-test("a fixed Natural prompt plays without downloading the model or using device speech", async t => {
+for (const name of ["Bella", "Natural"]) test(`a fixed ${name} prompt plays without downloading the model or using device speech`, async t => {
   const { page, send } = await chat(t);
+  assert.equal(await page.evaluate(() => crossOriginIsolated), true);
   await page.evaluate(() => {
     window.Worker = class { constructor() { window.modelRequested = true; throw new Error(); } };
     speechSynthesis.speak = () => { window.usedDevice = true; };
@@ -96,8 +97,9 @@ test("a fixed Natural prompt plays without downloading the model or using device
     { type: "done" },
   ]);
   await page.getByRole("combobox", { name: "Read-aloud voice" }).click();
-  await page.getByRole("option", { name: "Natural" }).click();
-  const response = page.waitForResponse(r => r.url().endsWith("/voice/mood.wav"));
+  await page.getByRole("option", { name }).click();
+  const path = name === "Bella" ? "/voice/bella/mood.wav" : "/voice/mood.wav";
+  const response = page.waitForResponse(r => r.url().endsWith(path));
   const read = page.getByRole("button", { name: "Read aloud" });
   await read.click();
   assert.equal((await response).status(), 200);
