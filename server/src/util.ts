@@ -68,10 +68,11 @@ export function allergenHits(avoid: string[], dishAllergens: string[]): string[]
 export function safetyReasons(
   user: { diet: Diet; allergens: string[] },
   dish: DishLike,
-  extra: { excludeAllergens?: string[]; vegOnly?: boolean } = {},
+  extra: { excludeAllergens?: string[]; vegOnly?: boolean; jainOnly?: boolean } = {},
 ): string[] {
   const reasons: string[] = [];
-  const dv = dietViolation(user.diet, dish, !!extra.vegOnly);
+  // Jain is the narrowest diet, so asking for it can only tighten a profile.
+  const dv = dietViolation(extra.jainOnly ? "jain" : user.diet, dish, !!extra.vegOnly);
   if (dv) reasons.push(`diet: ${dv}`);
   const hits = allergenHits([...user.allergens, ...(extra.excludeAllergens ?? [])], dish.allergens);
   if (hits.length) reasons.push(`allergen: ${hits.join(", ")}`);

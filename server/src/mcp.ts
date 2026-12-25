@@ -42,6 +42,8 @@ const Order = z.object({
 const allergenList = z.array(z.string()).max(10).optional()
   .describe("Extra allergens to avoid for THIS request (e.g. the user said 'no peanuts' today). Adds to, never replaces, the profile allergens.");
 
+const jainOnly = z.boolean().optional().describe("Only Jain-friendly dishes for this request (tightens, never loosens, the profile diet)");
+
 const ok = (data: Record<string, unknown>) => ({
   content: [{ type: "text" as const, text: JSON.stringify(data) }],
   structuredContent: data,
@@ -80,6 +82,7 @@ export function createMcpServer(commerce: Commerce, user: User): McpServer {
       query: z.string().max(200).optional().describe("e.g. 'paneer biryani', 'dessert', 'Spice House 7'"),
       cuisine: z.string().max(50).optional().describe("South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts, Seafood"),
       veg_only: z.boolean().optional().describe("Strict vegetarian for this request (tightens, never loosens, the profile diet)"),
+      jain_only: jainOnly,
       max_price: z.number().positive().optional().describe("Max price of a single dish in INR"),
       min_rating: z.number().min(0).max(5).optional(),
       max_eta_minutes: z.number().positive().optional().describe("Delivery ETA cap = dish prep time + travel time"),
@@ -105,6 +108,7 @@ export function createMcpServer(commerce: Commerce, user: User): McpServer {
       restaurant_id: z.string().regex(/^R\d{3}$/).describe("e.g. R001"),
       exclude_allergens: allergenList,
       veg_only: z.boolean().optional(),
+      jain_only: jainOnly,
     },
     outputSchema: {
       restaurant: RestaurantPublic,
@@ -126,6 +130,7 @@ export function createMcpServer(commerce: Commerce, user: User): McpServer {
       replace_dish_id: z.string().regex(/^D\d{4}$/).optional().describe("Atomically swap this existing line for the new dish at the same restaurant, keeping its quantity"),
       exclude_allergens: allergenList,
       veg_only: z.boolean().optional(),
+      jain_only: jainOnly,
     },
     outputSchema: { action: z.string(), dish_id: z.string(), quantity: z.number().optional(), cart: Cart },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

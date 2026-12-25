@@ -310,3 +310,43 @@ it("simultaneous placement creates one order and isolates it from another user",
   for(const tool of ["track_order","cancel_order"]) await b.reject(tool,{order_id});
   assert.equal((await a.call("cancel_order",{order_id})).status,"CANCELLED");
 });
+
+const dishById = (id:string) => dishes.find(d=>d.id===id);
+const baseName = (name:string) => name.replace(/\s*\(.*$/,"");
+
+for (const message of ["I want jain food only","I want jain food"]) {
+  it("a non-veg user can ask for Jain food: "+message, async()=>{
+    const {token}=await session({budget:800});
+    await chat(token,message);
+    const {items}=(await server.api("/api/cart",{token})).body;
+    assert.equal(items.length,1);
+    const dish=dishById(items[0].dish_id);
+    assert.ok(dish.jain_friendly && dish.veg_type==="veg");
+  });
+}
+
+it("jain_only narrows search and blocks other dishes", async()=>{
+  const {call,reject}=await session();
+  const result=await call("search_restaurants",{jain_only:true,limit:25});
+  const found=result.restaurants.flatMap((r:any)=>r.dishes);
+  assert.ok(found.length && found.every((d:any)=>d.jain_friendly && d.veg_type==="veg"));
+  const bad=open.find(d=>d.veg_type==="veg" && !d.jain_friendly);
+  await reject("add_to_cart",{dish_id:bad.id,jain_only:true},"DIET_VIOLATION");
+});
+
+it("a swap never offers another size of the same dish", async()=>{
+  const {token,call}=await session({budget:1500,diet:"veg"});
+  // The cheapest milder dish in the restaurant is another size of the same dish.
+  const large=open.find(d=>{
+    if(d.veg_type!=="veg" || d.price*2>1500 || !d.name.includes("Paneer")) return false;
+    const milder=open.filter(v=>v.restaurant_id===d.restaurant_id && v.veg_type==="veg" && v.spice_level<d.spice_level && v.price*2<=1500).sort((a,b)=>a.price-b.price);
+    return !!milder.length && baseName(milder[0].name)===baseName(d.name);
+  });
+  assert.ok(large,"fixture: a dish with a milder size variant");
+  await call("add_to_cart",{dish_id:large.id,quantity:2});
+  await chat(token,"swap the "+baseName(large.name)+" for something less spicy");
+  const {items}=(await server.api("/api/cart",{token})).body;
+  assert.equal(items[0].quantity,2);
+  assert.notEqual(baseName(items[0].name),baseName(large.name));
+  assert.ok(dishById(items[0].dish_id).spice_level<large.spice_level);
+});

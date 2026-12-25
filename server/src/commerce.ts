@@ -23,7 +23,7 @@ export const ORDER_STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVER
 export type OrderStatus = (typeof ORDER_STAGES)[number] | "CANCELLED";
 
 export interface SearchParams {
-  query?: string; cuisine?: string; veg_only?: boolean; max_price?: number; min_rating?: number;
+  query?: string; cuisine?: string; veg_only?: boolean; jain_only?: boolean; max_price?: number; min_rating?: number;
   max_eta_minutes?: number; min_spice?: number; max_spice?: number; exclude_allergens?: string[];
   city?: string; include_closed?: boolean; limit?: number;
 }
@@ -111,7 +111,7 @@ export class Commerce {
         const matches: Dish[] = [];
         let strong = 0;
         for (const d of this.dishesOf(r.id)) {
-          if (safetyReasons(user, d, { excludeAllergens: extraAllergens, vegOnly: p.veg_only }).length) { hiddenUnsafe++; continue; }
+          if (safetyReasons(user, d, { excludeAllergens: extraAllergens, vegOnly: p.veg_only, jainOnly: p.jain_only }).length) { hiddenUnsafe++; continue; }
           if (p.max_price !== undefined && d.price > p.max_price) continue;
           if (p.min_spice !== undefined && d.spice_level < p.min_spice) continue;
           if (p.max_spice !== undefined && d.spice_level > p.max_spice) continue;
@@ -156,14 +156,14 @@ export class Commerce {
     };
   }
 
-  getMenu(user: User, restaurantId: string, extra: { exclude_allergens?: string[]; veg_only?: boolean } = {}) {
+  getMenu(user: User, restaurantId: string, extra: { exclude_allergens?: string[]; veg_only?: boolean; jain_only?: boolean } = {}) {
     const r = this.restaurant(restaurantId);
     const pub = publicRestaurant(r, user);
     const ex = normalizeAllergens(extra.exclude_allergens);
     const dishes = this.dishesOf(r.id)
       .sort((a, b) => b.rating - a.rating)
       .map((d) => {
-        const reasons = safetyReasons(user, d, { excludeAllergens: ex, vegOnly: extra.veg_only });
+        const reasons = safetyReasons(user, d, { excludeAllergens: ex, vegOnly: extra.veg_only, jainOnly: extra.jain_only });
         return { ...publicDish(d, pub.travel_minutes), safe_for_you: reasons.length === 0, unsafe_reasons: reasons };
       });
     return { restaurant: pub, dishes };
@@ -210,7 +210,7 @@ export class Commerce {
 
   addToCart(
     user: User,
-    a: { dish_id: string; quantity?: number; mode?: "add" | "set"; replace_cart?: boolean; replace_dish_id?: string; exclude_allergens?: string[]; veg_only?: boolean },
+    a: { dish_id: string; quantity?: number; mode?: "add" | "set"; replace_cart?: boolean; replace_dish_id?: string; exclude_allergens?: string[]; veg_only?: boolean; jain_only?: boolean },
   ) {
     const mode = a.mode ?? "add";
     const qty = a.quantity ?? 1;
@@ -239,7 +239,7 @@ export class Commerce {
       const rest = this.restaurant(dish.restaurant_id);
       if (!rest.is_open) throw new TwiggyError("RESTAURANT_CLOSED", `${rest.name} is closed and is not taking orders.`, 409, "Pick a restaurant with accepting_orders = true.");
 
-      const reasons = safetyReasons(user, dish, { excludeAllergens: normalizeAllergens(a.exclude_allergens), vegOnly: a.veg_only });
+      const reasons = safetyReasons(user, dish, { excludeAllergens: normalizeAllergens(a.exclude_allergens), vegOnly: a.veg_only, jainOnly: a.jain_only });
       if (reasons.length) {
         throw new TwiggyError(
           reasons.some((r) => r.startsWith("allergen")) ? "ALLERGEN_VIOLATION" : "DIET_VIOLATION",

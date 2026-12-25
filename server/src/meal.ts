@@ -38,7 +38,7 @@ export function mealRequest(message: string, diet: string): MealRequest | undefi
     .replace(/(?:that\s+)?(?:arrives?\s+)?(?:within|in|under)\s+\d+\s*min(?:ute)?s?\b/g, "")
     .replace(/\b(?:under|below|within)\s*₹?\d+|\b(?:without|no|(?:i am |i'm )?allergic to)\s+(?:dairy|gluten|eggs?|peanuts?|soy|shellfish)|\b(?:gluten|dairy|egg|peanut|soy)[ -]free/g, "")
     .replace(cuisine ?? "", "")
-    .replace(/\b(?:i am |i'm )?(?:veg|vegetarian|jain(?: friendly)?)\b|\b(?:spicy|light|mild)\b/g, "")
+    .replace(/\b(?:i am |i'm )?(?:veg|vegetarian|jain(?: friendly)?)\b|\b(?:spicy|light|mild|only)\b/g, "")
     .replace(/[, ]+/g, " ").trim();
   if (!/^(?:a |some )?(?:something|food|meal|lunch|dinner|breakfast)$/.test(general)) return;
   if (!cuisine && !mild && !spicy && !/\b(?:veg|vegetarian|jain)\b/.test(text)) return;
