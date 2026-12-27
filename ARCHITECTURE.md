@@ -19,6 +19,33 @@
 
 **One domain layer, three front doors.** REST, the MCP tools and the agent all call `Commerce`. The rules live there, so no front door can be used to get around them. Genie is deliberately an ordinary MCP client: it connects to `/mcp` over HTTP with the user's bearer token and sees the same tool schemas as Claude Desktop.
 
+## Data model
+
+SQLite, defined in [`server/src/db.ts`](server/src/db.ts). Each token, cart, confirmation and order belongs to one user.
+
+```mermaid
+erDiagram
+  users ||--o{ tokens : "signs in with"
+  users ||--o| carts : "has"
+  users ||--o{ cart_items : "holds"
+  users ||--o{ confirmations : "previews"
+  users ||--o{ orders : "places"
+  restaurants ||--o{ dishes : "serves"
+  restaurants ||--o{ orders : "receives"
+  dishes ||--o{ cart_items : "added as"
+  orders ||--|{ order_items : "contains"
+  orders ||--|{ order_events : "tracks"
+```
+
+| Table | Holds |
+| --- | --- |
+| `users` | Email, scrypt password hash, address, location, diet, allergens, budget |
+| `tokens` | SHA-256 hash of each bearer token and its expiry |
+| `restaurants`, `dishes` | The supplied catalogue |
+| `carts`, `cart_items` | One restaurant per cart, with quantities |
+| `confirmations` | Preview id, cart hash, total, expiry, used time |
+| `orders`, `order_items`, `order_events` | Order snapshot and status history |
+
 ## Where each guardrail lives (M5: in code, not the prompt)
 
 | Rule | Enforced in | How |

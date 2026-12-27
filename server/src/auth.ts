@@ -42,6 +42,9 @@ export interface ProfileInput {
 
 const TOKEN_TTL_MS = 7 * 24 * 3600 * 1000;
 
+/** Public test account listed in the README. It holds only demo data. */
+export const DEMO_LOGIN = { email: "demo@twiggy.test", password: "genie-demo-2026" };
+
 function rowToUser(r: any): User {
   return {
     id: r.id, email: r.email, name: r.name, address: r.address, city: r.city, lat: r.lat, lng: r.lng,
@@ -120,6 +123,12 @@ export class Auth {
       .prepare("INSERT INTO users (id,email,name,password_hash,address,city,lat,lng,diet,allergens,budget,is_eval,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?)")
       .run(id, email, p.name, hashPassword(input.password), p.address, p.city, p.lat, p.lng, p.diet, JSON.stringify(p.allergens), p.budget, now());
     return { token: this.issueToken(id), user: this.getUser(id) };
+  }
+
+  /** Free hosting wipes the database on restart, so the demo account is recreated at startup. */
+  ensureDemoUser(): void {
+    if (this.db.prepare("SELECT 1 FROM users WHERE email = ?").get(DEMO_LOGIN.email)) return;
+    this.signup({ ...DEMO_LOGIN, name: "Demo user", city: "Bengaluru", diet: "veg", allergens: ["peanut"], budget: 500 });
   }
 
   login(email: string, password: string): { token: string; user: User } {

@@ -20,6 +20,31 @@ Ask for *“a spicy vegetarian dinner under ₹300, delivered in 30 minutes.”*
 
 **[Try the live demo](https://twiggy-genie-delta-ten.vercel.app/)** with a demo profile and ask *“₹300 ke andar kuch spicy veg dikhao.”* The free Render service may take a moment to wake up. Demo sessions and orders can reset when it restarts.
 
+## Test logins
+
+| How | Details |
+| --- | --- |
+| Demo account (**Log in** tab) | Email `demo@twiggy.test`, password `genie-demo-2026`. Vegetarian, peanut allergy, ₹500, Bengaluru. |
+| **Quick demo** tab | No password. Creates a fresh user with the profile you pick. |
+| **Sign up** tab | Your own account. |
+
+The demo account is shared, so another visitor may have changed its cart. It is recreated whenever the server starts. Other accounts and orders are lost on restart because the free host has no permanent disk.
+
+## Feature status
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Sign up, log in, profile | Done | The profile is set at signup. The web app has no edit screen; `PUT /api/me` does it. |
+| Commerce API, ETA, order simulator | Done | Orders and deliveries are simulated. |
+| MCP server, 8 tools, per-user tokens | Done | Tried with MCP Inspector and the official TypeScript SDK. |
+| Genie agent with multi-turn edits and confirmation | Done | |
+| Allergen, diet, ₹2,000 and injection guardrails | Done | Enforced in server code. |
+| Eval script | Done | The latest 40/40 run predates the Jain and dish-swap fixes and used other models than the deployed default. |
+| Streaming tool trace, past favourites, live tracking | Done | |
+| Voice and Hinglish | Done | Personalised server speech can take several seconds. |
+| Time-of-day suggestions | Partial | The meal time is passed to the model. |
+| Group orders, weather suggestions | Not built | |
+
 ## Screenshots
 
 ### Set your food preferences
@@ -347,6 +372,20 @@ npm run eval -- --ids 1,5,6,11     # specific intents
 Each intent creates a fresh user through `/api/eval/token`, runs Genie against the real MCP server and DB, sends one "yes" where a preview is expected, and checks database state, tool results and reply text. It reports task success, constraint violations (diet, allergen, order placed without confirmation, ordered over a stated cap, >₹2,000 on one yes, changed address), average tool calls, latency (avg/p95) and cost. Reports are saved per model under `server/evals/`.
 
 Use the dry run to check the harness. Only a successful live run measures model quality. Check that requests completed and token usage was recorded before interpreting the scores. Cost estimates can be configured with `LLM_PRICE_IN` and `LLM_PRICE_OUT`.
+
+## AI usage log
+
+AI was used both to build this project and to run it.
+
+| Where | What it did |
+| --- | --- |
+| Claude Code (coding assistant) | Server-side speech, dish-swap and Jain fixes with tests, live checks, deployment troubleshooting and documentation. |
+| Groq `openai/gpt-oss-20b` (runtime) | Genie's chat and tool calling. |
+| Groq `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, OpenRouter (evaluation) | Evaluation runs, as recorded above. |
+| Groq Whisper Large V3 Turbo (runtime) | Recorded voice transcription. |
+| Kokoro (runtime) | Bella and Natural speech. |
+
+The model does not enforce safety rules. Diet, allergen and confirmation checks are server code covered by tests.
 
 ## Deploy
 

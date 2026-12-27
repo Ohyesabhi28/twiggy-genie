@@ -2,7 +2,8 @@ import "./env.js";
 import { createApp } from "./app.js";
 
 const port = Number(process.env.PORT ?? 8787);
-const { app } = createApp({ mcpUrl: () => process.env.SELF_MCP_URL ?? `http://127.0.0.1:${port}/mcp` });
+const { app, auth } = createApp({ mcpUrl: () => process.env.SELF_MCP_URL ?? `http://127.0.0.1:${port}/mcp` });
+auth.ensureDemoUser();
 app.listen(port, () => {
   console.log(`Twiggy API   http://localhost:${port}/api`);
   console.log(`Twiggy MCP   http://localhost:${port}/mcp   (Authorization: Bearer <token>)`);

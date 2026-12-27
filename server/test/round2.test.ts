@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { startServer } from "./helpers.js";
+import { DEMO_LOGIN } from "../src/auth.js";
 
 const catalog = (name: string): any[] => JSON.parse(readFileSync(new URL("../data/"+name+".json", import.meta.url),"utf8"));
 const restaurants = catalog("restaurants"), dishes = catalog("dishes");
@@ -309,6 +310,14 @@ it("simultaneous placement creates one order and isolates it from another user",
   const order_id=orders[0].order_id;
   for(const tool of ["track_order","cancel_order"]) await b.reject(tool,{order_id});
   assert.equal((await a.call("cancel_order",{order_id})).status,"CANCELLED");
+});
+
+it("the demo login in the README works after every fresh start", async()=>{
+  server.auth.ensureDemoUser();
+  server.auth.ensureDemoUser(); // a second start must not fail
+  const r=await server.api("/api/auth/login",{body:DEMO_LOGIN});
+  assert.equal(r.status,200);
+  assert.deepEqual(r.body.user.allergens,["peanut"]);
 });
 
 const dishById = (id:string) => dishes.find(d=>d.id===id);
